@@ -17,6 +17,10 @@ source(
   testthat::test_path("..", "..", "fertilizer_scaling_isimip4_settings.R"),
   chdir = TRUE
 )
+source(
+  testthat::test_path("..", "..", "fertilizer_scaling_isimip4_functions.R"),
+  chdir = TRUE
+)
 
 # helper-netcdf-fixtures.R (synthetic NetCDF builders) and helper-mock.R
 # (local_mocked_globals) live in tests/testthat/ where they are auto-sourced
