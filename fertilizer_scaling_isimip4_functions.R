@@ -85,3 +85,34 @@ load_npkgrids_base_rate <- function(npk_file, cg_file, factor = 10) {
   area <- ncvar_get(nc_c, "harvarea", collapse_degen = FALSE)
   aggregate_weighted_to_halfdegree(rate, area, lon, lat, factor)
 }
+
+# ----------------------------------------------------------------------------
+# isimip4_output_slice
+# ----------------------------------------------------------------------------
+# out$fixed_year NA: scaled[, , years matching out$years].
+# Otherwise: scaled's out$fixed_year slice repeated length(out$years) times.
+# ----------------------------------------------------------------------------
+isimip4_output_slice <- function(scaled, years, out) {
+  if (is.na(out$fixed_year)) {
+    idx <- match(out$years, years)
+    if (anyNA(idx)) stop("isimip4_output_slice: output years are not all computed")
+    return(scaled[, , idx, drop = FALSE])
+  }
+  k <- match(out$fixed_year, years)
+  if (is.na(k)) stop("isimip4_output_slice: fixed year ", out$fixed_year, " was not computed")
+  array(scaled[, , k], dim = c(dim(scaled)[1:2], length(out$years)))
+}
+
+# ----------------------------------------------------------------------------
+# isimip4_output_file
+# ----------------------------------------------------------------------------
+# <round_dir>/<template dir>/<method>/<template name with
+# "n-fertilizer-5crops_<soc>_" -> "n-fertilizer_<crop>_<soc>_<method>_">
+# ----------------------------------------------------------------------------
+isimip4_output_file <- function(round_dir, template, crop, method) {
+  name <- basename(template)
+  pattern <- "^n-fertilizer-5crops_([^_]+)_"
+  if (!grepl(pattern, name)) stop("isimip4_output_file: unexpected template name: ", name)
+  out_name <- sub(pattern, paste0("n-fertilizer_", crop, "_\\1_", method, "_"), name)
+  file.path(round_dir, dirname(template), method, out_name)
+}
