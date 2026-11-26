@@ -3,9 +3,9 @@
 # ============================================================================
 # Function definitions only (no side effects), like
 # fertilizer_scaling_functions.R, which must be sourced first: these
-# functions use its grid helpers, read_timeseries_nc(),
+# functions use its grid helpers, timeseries_slice(), read_timeseries_files(),
 # write_fertilizer_netcdf(), scale_with_timeseries(), test_scaling(),
-# plot_diagnostics() and plot_relative_lambda_comparison(). Reads only
+# plot_diagnostics() and compare_relative_lambda_files(). Reads only
 # isimip4-prefixed settings and the shared ggcmi_* settings.
 # ============================================================================
 
@@ -148,4 +148,108 @@ write_isimip4_netcdf <- function(data, lon, lat, template_file, out_file, crop, 
   dim_time <- ncdim_def("time", time_units$value, time_vals,
                         calendar = if (cal$hasatt) cal$value else NA)
   write_fertilizer_netcdf(data, lon, lat, dim_time, out_file, crop, global_atts)
+}
+
+# ----------------------------------------------------------------------------
+# main_isimip4
+# ----------------------------------------------------------------------------
+# Process one crop for one run in isimip4_runs: build the NPKGRIDS base map,
+# read the run's time series, scale with each method in
+# isimip4_scaling_methods using one set of per-cell parameters (TS(base
+# year) and the delayed-anchor search series from isimip4_anchor), write
+# each output in the run's outputs list, and write diagnostics PDFs under
+# <output>/isimip<root>/diagnostics/<method>/ (<root> is the run's root, "4a"
+# or "4b"). When both methods run, also write the relative-vs-lambda
+# comparison PDF, diagnostics/comparison_relative_lambda_<crop>_<run>.pdf.
+# Any missing input is an error.
+# Returns (invisibly) list(<method> = scaled [lon, lat, t]).
+# ----------------------------------------------------------------------------
+main_isimip4 <- function(crop, run_name) {
+  if (!(crop %in% ggcmi_cropnames)) stop("Invalid crop name: ", crop)
+  run <- isimip4_runs[[run_name]]
+  if (is.null(run)) {
+    stop("Unknown run: ", run_name, " - must be one of: ",
+         paste(names(isimip4_runs), collapse = ", "))
+  }
+  print(paste("Processing crop:", crop, "run:", run_name))
+  funcgroup <- isimip4_crop_to_funcgroup[[crop]]
+  npk_name <- ggcmi_crop_to_inputcrop[[crop]]
+
+  base <- load_npkgrids_base_rate(
+    file.path(isimip4_npkgrids_path, sprintf(isimip4_npkgrids_file_pattern, npk_name)),
+    file.path(isimip4_cropgrids_path, sprintf(isimip4_cropgrids_file_pattern, npk_name)))
+
+  anchor <- read_timeseries_files(
+    file.path(isimip4_ts_roots[[isimip4_anchor$root]], isimip4_anchor$file),
+    list(isimip4_anchor$years), funcgroup)
+  base_idx <- match(isimip4_base_year, anchor$years)
+  if (is.na(base_idx)) stop("Base year ", isimip4_base_year, " is not in the anchor series")
+  base_ts <- timeseries_slice(anchor$data, base_idx)
+
+  ts_root <- isimip4_ts_roots[[run$root]]
+  ts <- read_timeseries_files(
+    file.path(ts_root, vapply(run$inputs, function(x) x$file, "")),
+    lapply(run$inputs, function(x) x$years), funcgroup)
+  for (g in list(anchor, ts)) {
+    if (!isTRUE(all.equal(g$lon, base$lon)) || !isTRUE(all.equal(g$lat, base$lat))) {
+      stop("main_isimip4: time-series grid differs from the base-map grid")
+    }
+  }
+  start_year <- ts$years[1]
+  end_year <- ts$years[length(ts$years)]
+
+  round_dir <- file.path(isimip4_output_base_path, paste0("isimip", run$root))
+  diag_dir <- file.path(round_dir, "diagnostics")
+  scaled_by_method <- list()
+  for (method in isimip4_scaling_methods) {
+    scaled <- scale_with_timeseries(base$data, ts$data, isimip4_base_year,
+                                    start_year, end_year, method = method,
+                                    base_timeseries = base_ts,
+                                    anchor_timeseries = anchor$data)
+    test_scaling(scaled, ts$data, base$data, start_year, isimip4_base_year, method = method)
+    method_diag_dir <- file.path(diag_dir, method)
+    dir.create(method_diag_dir, recursive = TRUE, showWarnings = FALSE)
+    plot_diagnostics(base$data, scaled, ts$data, base$lon, base$lat,
+                     start_year, end_year, crop, run_name, method_diag_dir,
+                     method = method, base_timeseries_override = base_ts,
+                     plot_file = file.path(method_diag_dir, sprintf(
+                       "n-fertilizer_%s_%s_%s_%d_%d_diagnostics.pdf",
+                       crop, run_name, method, start_year, end_year)),
+                     ref_year = isimip4_base_year)
+    for (out in run$outputs) {
+      write_isimip4_netcdf(
+        isimip4_output_slice(scaled, ts$years, out),
+        base$lon, base$lat,
+        file.path(ts_root, out$template),
+        isimip4_output_file(round_dir, out$template, crop, method),
+        crop,
+        list(source = paste0("NPKGRIDS v1.08 N application rates (Nguyen et al. 2024), ",
+                             "aggregated to 0.5 degrees weighted by CROPGRIDS v1.08 harvested area, ",
+                             "scaled by ISIMIP", run$root, " ", funcgroup, " time series"),
+             base_year = isimip4_base_year,
+             scaling_method = method,
+             isimip_run = run_name,
+             fixed_soc_year = if (is.na(out$fixed_year)) "none" else out$fixed_year,
+             creation_date = as.character(Sys.Date()),
+             contact = "info@pik-potsdam.de",
+             institution = "Potsdam Institute for Climate Impact Research"))
+    }
+    scaled_by_method[[method]] <- scaled
+  }
+  if (all(c("relative", "lambda") %in% names(scaled_by_method))) {
+    # Compare the outputs as written, as ISIMIP3b does: the run's series
+    # files (fixed-soc outputs are slices of them), in order.
+    series <- Filter(function(out) is.na(out$fixed_year), run$outputs)
+    series_files <- function(method) {
+      vapply(series, function(out) isimip4_output_file(round_dir, out$template, crop, method), "")
+    }
+    compare_relative_lambda_files(
+      series_files("relative"), series_files("lambda"),
+      lapply(series, function(out) out$years), paste0("fertl_", crop), crop,
+      plot_file = file.path(diag_dir, sprintf("comparison_relative_lambda_%s_%s.pdf",
+                                              crop, run_name)),
+      ref_year = isimip4_base_year)
+  }
+  print(paste("Completed processing for", crop, run_name))
+  invisible(scaled_by_method)
 }

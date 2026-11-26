@@ -1,6 +1,7 @@
 # tests/testthat/helper-netcdf-fixtures.R
 #
-# Builders for tiny synthetic NetCDFs used by the coverage tests.
+# Builders for tiny synthetic NetCDFs used by the coverage tests, and a reader
+# (read_nc_var) for checking written ones.
 #
 # The 5-min spatial NetCDFs and the time-series NetCDFs follow the
 # variable/dim schema that fertilizer_scaling_functions.R reads in
@@ -86,4 +87,12 @@ make_layout_dirs <- function(root) {
   dir.create(file.path(root, "histsoc", "lambda"), recursive = TRUE,
              showWarnings = FALSE)
   invisible(root)
+}
+
+# Read one variable from a NetCDF file with its degenerate dims kept, so a
+# 2 x 1 grid comes back as a [2, 1, t] array.
+read_nc_var <- function(path, var_name) {
+  nc <- ncdf4::nc_open(path)
+  on.exit(ncdf4::nc_close(nc))
+  ncdf4::ncvar_get(nc, var_name, collapse_degen = FALSE)
 }
