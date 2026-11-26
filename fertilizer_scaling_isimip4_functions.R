@@ -116,3 +116,36 @@ isimip4_output_file <- function(round_dir, template, crop, method) {
   out_name <- sub(pattern, paste0("n-fertilizer_", crop, "_\\1_", method, "_"), name)
   file.path(round_dir, dirname(template), method, out_name)
 }
+
+# ----------------------------------------------------------------------------
+# write_isimip4_netcdf
+# ----------------------------------------------------------------------------
+# Write data [lon, lat, t] with write_fertilizer_netcdf(), copying only the
+# time axis (values, units, calendar) from template_file, the ISIMIP input
+# file this output mirrors. lat is neither checked nor reordered: callers pass
+# it ascending with data to match, unlike the ISIMIP templates, which run
+# north to south. Returns out_file invisibly. Errors if the template file is
+# missing, has no time variable or time units, or has a different number of
+# time steps from data.
+# ----------------------------------------------------------------------------
+write_isimip4_netcdf <- function(data, lon, lat, template_file, out_file, crop, global_atts) {
+  if (!file.exists(template_file)) stop("Template file does not exist: ", template_file)
+  tnc <- nc_open(template_file)
+  on.exit(nc_close(tnc), add = TRUE)
+  if (!("time" %in% c(names(tnc$dim), names(tnc$var)))) {
+    stop("write_isimip4_netcdf: template has no time variable: ", template_file)
+  }
+  time_vals <- as.vector(ncvar_get(tnc, "time"))
+  time_units <- ncatt_get(tnc, "time", "units")
+  if (!time_units$hasatt) {
+    stop("write_isimip4_netcdf: template time has no units attribute: ", template_file)
+  }
+  cal <- ncatt_get(tnc, "time", "calendar")
+  if (length(time_vals) != dim(data)[3]) {
+    stop("write_isimip4_netcdf: template has ", length(time_vals),
+         " time steps but data has ", dim(data)[3])
+  }
+  dim_time <- ncdim_def("time", time_units$value, time_vals,
+                        calendar = if (cal$hasatt) cal$value else NA)
+  write_fertilizer_netcdf(data, lon, lat, dim_time, out_file, crop, global_atts)
+}
