@@ -1,8 +1,7 @@
 # Real-data checks for the ISIMIP4 pipeline (see DEVELOPMENT.md for inputs).
 # The first test checks the maize base map and skips when NPKGRIDS/CROPGRIDS
 # aren't available. The second also skips when any ISIMIP4a/4b time-series or
-# template file is missing. It
-# runs main_isimip4() for maize on all four runs and checks that the outputs
+# template file is missing. It runs main_isimip4() for maize on all four runs and checks that the outputs
 # agree with each other (4a and 4b histsoc match; fixed-soc files are slices
 # of histsoc; splitting 4b into histsoc and a future changes nothing), that the
 # diagnostics PDFs exist, and that lambda doesn't jump by more than 50 kg N/ha
