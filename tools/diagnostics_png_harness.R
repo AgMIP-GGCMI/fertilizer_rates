@@ -2,30 +2,30 @@
 # diagnostics_png_harness.R
 # ============================================================================
 # Pure function library for the PNG verification harness. Defines
-# render_diagnostics_to_png() without side effects at source time, so it
+# with_pdf_png_shadow() and render_diagnostics_to_png() without side effects at source time, so it
 # can be sourced from both the tools/render_diagnostics_png.R CLI wrapper
 # and from the testthat regression test.
 #
-# The function shadows grDevices::pdf with a cairo-backed png() so each
-# diagnostic "page" becomes a byte-comparable PNG, then invokes main()
-# directly. Callers must have already sourced fertilizer_scaling_settings.R
+# with_pdf_png_shadow() shadows grDevices::pdf with a cairo-backed png() so each
+# diagnostic "page" becomes a byte-comparable PNG, then runs its code.
+# render_diagnostics_to_png() uses it to invoke main() directly. Callers must have already sourced fertilizer_scaling_settings.R
 # and fertilizer_scaling_functions.R into globalenv() (testthat setup.R and
 # render_diagnostics_png.R both do this).
 #
 # Cairo + renv-pinned R + pinned Debian cairo/png packages make output
 # byte-identical inside the devcontainer.
 #
-# The function also redirects output_base_path into <png_output_dir>/nc-outputs
+# render_diagnostics_to_png() also redirects output_base_path into <png_output_dir>/nc-outputs
 # for the duration of the call, so all of main()'s filesystem outputs are
 # contained inside png_output_dir.
 # ============================================================================
 
 .HARNESS_PNG_DPI <- 100
 
-render_diagnostics_to_png <- function(png_output_dir, crop, scenario,
-                                      iam = NULL, gcm = NULL) {
-  dir.create(png_output_dir, showWarnings = FALSE, recursive = TRUE)
-
+# Evaluates `code` (lazily, so it runs after the shadow is installed) with
+# pdf() shadowed by a cairo png() device writing into png_output_dir, and
+# removes the shadow afterwards.
+with_pdf_png_shadow <- function(png_output_dir, code) {
   # The pdf shadow must live in globalenv() because plot_diagnostics's
   # unqualified `pdf(...)` call is looked up via its definition environment
   # (globalenv, since fertilizer_scaling_functions.R is sourced there). A
@@ -36,7 +36,7 @@ render_diagnostics_to_png <- function(png_output_dir, crop, scenario,
   # This function is NOT reentrant. Do not call it recursively or from
   # parallel tests in the same R session — the on.exit cleanup rm()s the
   # globalenv shadow, which would remove an outer call's shadow partway
-  # through its main() invocation.
+  # through its `code`.
   on.exit({
     if (exists("pdf", envir = globalenv(), inherits = FALSE)) {
       rm("pdf", envir = globalenv())
@@ -54,6 +54,13 @@ render_diagnostics_to_png <- function(png_output_dir, crop, scenario,
                      res = .HARNESS_PNG_DPI)
     },
     envir = globalenv())
+
+  force(code)
+}
+
+render_diagnostics_to_png <- function(png_output_dir, crop, scenario,
+                                      iam = NULL, gcm = NULL) {
+  dir.create(png_output_dir, showWarnings = FALSE, recursive = TRUE)
 
   # Redirect NetCDF outputs into a `nc-outputs/` subdir of png_output_dir so
   # the harness's filesystem footprint is contained. Tests that need to
@@ -75,5 +82,5 @@ render_diagnostics_to_png <- function(png_output_dir, crop, scenario,
     assign("output_base_path", orig_output_base_path, envir = target_env)
   }, add = TRUE)
 
-  main(crop, scenario, iam = iam, gcm = gcm)
+  with_pdf_png_shadow(png_output_dir, main(crop, scenario, iam = iam, gcm = gcm))
 }
