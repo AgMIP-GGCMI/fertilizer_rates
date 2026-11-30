@@ -111,7 +111,7 @@ Run the full test suite (unit tests + PNG regression tests):
 
     Rscript tests/testthat.R
 
-The PNG regression tests render diagnostic plots for two reference scenarios (`mai histsoc` and `mai ssp126 image gfdl-esm4`) and compare them byte-for-byte against committed baseline PNGs. The slow suite takes about 75 seconds, and the full suite (fast and slow together) about 85 seconds. The renders enable both scaling methods (relative and lambda) even though production runs lambda only, so the baseline PNGs include relative-method and relative-vs-lambda comparison pages, and the NetCDF baselines include a relative-method file.
+The PNG regression tests render diagnostic plots for two ISIMIP3b reference scenarios (`mai histsoc` and `mai ssp126 image gfdl-esm4`) and two ISIMIP4 runs (`mai 4b-histsoc` and `mai 4b-ssp1vlsoc-noadapt`) and compare them byte-for-byte against committed baseline PNGs. The slow suite takes about 95 seconds, and the full suite (fast and slow together) about 100 seconds. The renders enable both scaling methods (relative and lambda) even though production runs lambda only, so the baseline PNGs include relative-method and relative-vs-lambda comparison pages, and the NetCDF baselines include a relative-method file for the ISIMIP3b `mai ssp126` scenario and for each ISIMIP4 run.
 
 To skip the slow tests during rapid iteration:
 
@@ -119,7 +119,7 @@ To skip the slow tests during rapid iteration:
 
 ### Test input data
 
-Only the PNG regression tests (`tests/testthat-slow/test-plot_diagnostics_regression.R`) and the ISIMIP4 real-data checks (`tests/testthat-slow/test-isimip4_real_data.R`, described below) need real input data. Everything else — all of `tests/testthat/` plus `tests/testthat-slow/test-main_full_runs.R` — uses in-memory arrays or tiny synthetic NetCDFs written to temporary directories.
+Only the PNG regression tests (`tests/testthat-slow/test-plot_diagnostics_regression.R`, and `tests/testthat-slow/test-isimip4_png_regression.R`, described below) and the ISIMIP4 real-data checks (`tests/testthat-slow/test-isimip4_real_data.R`, described below) need real input data. Everything else — all of `tests/testthat/` plus `tests/testthat-slow/test-main_full_runs.R` — uses in-memory arrays or tiny synthetic NetCDFs written to temporary directories.
 
 The PNG regression tests run `main()` on real inputs, found through `FERT_BASE_PATH_5MIN` and `FERT_BASE_PATH_TIMESERIES` as described in [Input data and paths](#input-data-and-paths). (Their outputs go to a temporary directory whatever `FERT_OUTPUT_BASE_PATH` says.) With the `.Renviron` shown there, they need:
 
@@ -127,13 +127,13 @@ The PNG regression tests run `main()` on real inputs, found through `FERT_BASE_P
 - `data/inputs/isimip_files/histsoc/n-fertilizer-5crops_histsoc_annual_1850_2014.nc`
 - `data/inputs/isimip_files/ssp126soc-adapt/n-fertilizer-5crops_image_gfdl-esm4_ssp126_annual_2015_2100.nc`
 
-`tests/testthat-slow/test-isimip4_real_data.R` reads the real NPKGRIDS and CROPGRIDS files (default `./data/inputs/NPKGRIDS/data` and `./data/inputs/CROPGRIDS/data`, overridable with `FERT4_NPKGRIDS_PATH` and `FERT4_CROPGRIDS_PATH`). Its end-to-end test also reads the ISIMIP4a and ISIMIP4b time-series files (default `./data/inputs/isimip4a_files` and `./data/inputs/isimip4b_files`, overridable with `FERT4_ISIMIP4A_PATH` and `FERT4_ISIMIP4B_PATH`).
+`tests/testthat-slow/test-isimip4_real_data.R` and `tests/testthat-slow/test-isimip4_png_regression.R` read the real NPKGRIDS and CROPGRIDS files (default `./data/inputs/NPKGRIDS/data` and `./data/inputs/CROPGRIDS/data`, overridable with `FERT4_NPKGRIDS_PATH` and `FERT4_CROPGRIDS_PATH`). The real-data end-to-end test reads the ISIMIP4a and ISIMIP4b time-series files of all four runs, and the PNG regression tests those of their two 4b runs (default `./data/inputs/isimip4a_files` and `./data/inputs/isimip4b_files`, overridable with `FERT4_ISIMIP4A_PATH` and `FERT4_ISIMIP4B_PATH`).
 
 Run the test and coverage scripts from the repo root (`Rscript tests/testthat.R`, not `cd tests && Rscript testthat.R`); otherwise `.Renviron` isn't loaded and the tests look for inputs at the cluster paths.
 
-If the inputs can't be found, the suite does not say so directly. Look in the test output for the `Input file does not exist:` or `Time series file does not exist:` lines that `main()` prints (see [Missing inputs](#missing-inputs)). In that case the `mai histsoc` test is reported as **skipped ("empty test")**, because `main()` returns early and produces no PNGs to compare, and the `mai ssp126` test fails, either on a missing output file or with that same `does not exist` message as an error. Even with the inputs present, the slow suite reports 2 expected "empty test" skips (from the relative-method base-year and relative-changes checks) and 1 warning ("Could not find suitable cell for relative change test"), all from the `mai ssp126` test, which have nothing to check because a future scenario's output has no year 2000. Those skips are not a sign of missing inputs; missing inputs also make the `mai ssp126` test fail and print `does not exist` lines.
+If the inputs can't be found, the suite does not say so directly. Look in the test output for the `Input file does not exist:` or `Time series file does not exist:` lines that `main()` prints (see [Missing inputs](#missing-inputs)). In that case the `mai histsoc` test is reported as **skipped ("empty test")**, because `main()` returns early and produces no PNGs to compare, and the `mai ssp126` test fails, either on a missing output file or with that same `does not exist` message as an error. Even with the inputs present, the slow suite reports 4 expected "empty test" skips (from the relative-method base-year and relative-changes checks) and 2 warnings ("Could not find suitable cell for relative change test"), 2 skips and 1 warning each from the ISIMIP3b `mai ssp126` test and the ISIMIP4 `mai 4b-ssp1vlsoc-noadapt` test (WARN 2 / SKIP 4 in the suite's summary line), which have nothing to check because a future scenario's output has no base year. Those skips are not a sign of missing inputs; missing inputs also make the `mai ssp126` test fail and print `does not exist` lines.
 
-Missing ISIMIP4 inputs are different: in `test-isimip4_real_data.R`, the base-map test is reported as skipped with the reason "NPKGRIDS/CROPGRIDS not available" when the NPKGRIDS or CROPGRIDS files are missing, and the end-to-end test is skipped with "ISIMIP4 inputs not available" when those or any ISIMIP4a/4b time-series or template file are missing.
+Missing ISIMIP4 inputs are different: in `test-isimip4_real_data.R`, the base-map test is reported as skipped with the reason "NPKGRIDS/CROPGRIDS not available" when the NPKGRIDS or CROPGRIDS files are missing, and the end-to-end test is skipped with "ISIMIP4 inputs not available" when those or any ISIMIP4a/4b time-series or template file are missing. The two tests in `test-isimip4_png_regression.R` are skipped with the same message when the NPKGRIDS, CROPGRIDS, or the run's time-series or template files are missing.
 
 ### When a PNG snapshot fails
 
@@ -144,6 +144,8 @@ testthat writes the mismatched render to `tests/testthat-slow/_snaps/plot_diagno
 If the change is intentional, accept the new baseline:
 
     Rscript tools/accept_diagnostics_baseline.R plot_diagnostics_regression
+
+The ISIMIP4 snapshots (`tests/testthat-slow/test-isimip4_png_regression.R`) work the same way with `isimip4_png_regression` in place of `plot_diagnostics_regression` in both commands.
 
 Then commit the updated snapshot files alongside the code change that produced them.
 
@@ -171,7 +173,7 @@ Generate a line-coverage report for `fertilizer_scaling_functions.R` and `fertil
 
 This needs `covr`, which is locked in `renv.lock` and restored automatically with the other packages.
 
-The script instruments those two files with `covr` and runs both the fast and slow test suites against it. The slow PNG-regression tests are required to cover `main()`, `plot_diagnostics()`, and `compare_relative_lambda()` — they are exercised end-to-end rather than unit-tested — so the run takes about 1.5 minutes.
+The script instruments those two files with `covr` and runs both the fast and slow test suites against it. The slow PNG-regression tests are required to cover `main()`, `plot_diagnostics()`, and `compare_relative_lambda()` — they are exercised end-to-end rather than unit-tested — so the run takes about 1.75 minutes.
 
 It prints a per-file summary to the console and, when the optional rendering deps are available, also writes a per-line HTML report to `coverage.html` (gitignored). Open it in a browser to see exactly which expressions went uncovered. The HTML deps (`DT`, `htmltools`) are locked in `renv.lock`, so `renv::restore()` installs them. If they are missing from your library the HTML step is skipped; install them with:
 

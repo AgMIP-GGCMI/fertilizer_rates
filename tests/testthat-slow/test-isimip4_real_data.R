@@ -62,11 +62,7 @@ test_that("maize outputs agree across the four ISIMIP4 runs", {
   funcgroup <- isimip4_crop_to_funcgroup[[crop]]
   npk_file <- file.path(isimip4_npkgrids_path, sprintf(isimip4_npkgrids_file_pattern, npk_name))
   cg_file <- file.path(isimip4_cropgrids_path, sprintf(isimip4_cropgrids_file_pattern, npk_name))
-  inputs <- unlist(lapply(isimip4_runs, function(run) {
-    file.path(isimip4_ts_roots[[run$root]], c(vapply(run$inputs, function(x) x$file, ""),
-                                              vapply(run$outputs, function(x) x$template, "")))
-  }))
-  skip_if_not(all(file.exists(c(npk_file, cg_file, inputs))), "ISIMIP4 inputs not available")
+  skip_if_not(all(file.exists(isimip4_input_files(crop, isimip4_runs))), "ISIMIP4 inputs not available")
 
   out_base <- withr::local_tempdir()
   local_mocked_globals(isimip4_output_base_path = out_base)

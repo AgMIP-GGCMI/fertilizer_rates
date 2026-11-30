@@ -30,3 +30,5 @@ source(testthat::test_path("..", "testthat", "helper-netcdf-fixtures.R"),
        chdir = TRUE)
 source(testthat::test_path("..", "testthat", "helper-mock.R"),
        chdir = TRUE)
+source(testthat::test_path("..", "testthat", "helper-isimip4-inputs.R"),
+       chdir = TRUE)

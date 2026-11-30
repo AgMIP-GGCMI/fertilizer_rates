@@ -2,29 +2,35 @@
 # diagnostics_png_harness.R
 # ============================================================================
 # Pure function library for the PNG verification harness. Defines
-# with_pdf_png_shadow() and render_diagnostics_to_png() without side effects at source time, so it
-# can be sourced from both the tools/render_diagnostics_png.R CLI wrapper
-# and from the testthat regression test.
+# with_pdf_png_shadow(), render_diagnostics_to_png() (ISIMIP3b) and
+# render_isimip4_diagnostics_to_png() (ISIMIP4) without side effects at source
+# time, so it can be sourced from both the tools/render_diagnostics_png.R CLI
+# wrapper and from the testthat regression tests.
 #
 # with_pdf_png_shadow() shadows grDevices::pdf with a cairo-backed png() so each
 # diagnostic "page" becomes a byte-comparable PNG, then runs its code.
-# render_diagnostics_to_png() uses it to invoke main() directly. Callers must have already sourced fertilizer_scaling_settings.R
-# and fertilizer_scaling_functions.R into globalenv() (testthat setup.R and
-# render_diagnostics_png.R both do this).
+# render_diagnostics_to_png() uses it to invoke main() directly, and
+# render_isimip4_diagnostics_to_png() to invoke main_isimip4(). Callers must
+# have already sourced the settings and functions files of the round they
+# render (fertilizer_scaling_settings.R and fertilizer_scaling_functions.R, or
+# fertilizer_scaling_isimip4_settings.R and
+# fertilizer_scaling_isimip4_functions.R) into globalenv() (testthat setup.R
+# does both; render_diagnostics_png.R does the ISIMIP3b pair).
 #
 # Cairo + renv-pinned R + pinned Debian cairo/png packages make output
 # byte-identical inside the devcontainer.
 #
-# render_diagnostics_to_png() also redirects output_base_path into <png_output_dir>/nc-outputs
-# for the duration of the call, so all of main()'s filesystem outputs are
-# contained inside png_output_dir.
+# Both render functions also redirect their output base path (output_base_path,
+# or isimip4_output_base_path for ISIMIP4) into <png_output_dir>/nc-outputs for
+# the duration of the call, so all of main()'s and main_isimip4()'s filesystem
+# outputs are contained inside png_output_dir.
 # ============================================================================
 
 .HARNESS_PNG_DPI <- 100
 
 # Evaluates `code` (lazily, so it runs after the shadow is installed) with
 # pdf() shadowed by a cairo png() device writing into png_output_dir, and
-# removes the shadow afterwards.
+# removes the shadow afterwards. Shared by both drivers.
 with_pdf_png_shadow <- function(png_output_dir, code) {
   # The pdf shadow must live in globalenv() because plot_diagnostics's
   # unqualified `pdf(...)` call is looked up via its definition environment
@@ -83,4 +89,25 @@ render_diagnostics_to_png <- function(png_output_dir, crop, scenario,
   }, add = TRUE)
 
   with_pdf_png_shadow(png_output_dir, main(crop, scenario, iam = iam, gcm = gcm))
+}
+
+# Like render_diagnostics_to_png(), for main_isimip4(crop, run_name). The
+# redirect target is environment(main_isimip4) for the same reason as
+# environment(main) above: it is where isimip4_output_base_path is bound for
+# main_isimip4(), which under covr is not globalenv(). The outputs land in
+# <png_output_dir>/nc-outputs/isimip<root>/, the diagnostics PDFs (as PNGs)
+# in png_output_dir.
+render_isimip4_diagnostics_to_png <- function(png_output_dir, crop, run_name) {
+  dir.create(png_output_dir, showWarnings = FALSE, recursive = TRUE)
+
+  target_env <- environment(main_isimip4)
+  orig_output_base_path <- get("isimip4_output_base_path", envir = target_env)
+  nc_dir <- file.path(png_output_dir, "nc-outputs")
+  dir.create(nc_dir, showWarnings = FALSE, recursive = TRUE)
+  assign("isimip4_output_base_path", nc_dir, envir = target_env)
+  on.exit({
+    assign("isimip4_output_base_path", orig_output_base_path, envir = target_env)
+  }, add = TRUE)
+
+  with_pdf_png_shadow(png_output_dir, main_isimip4(crop, run_name))
 }
