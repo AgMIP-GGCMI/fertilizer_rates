@@ -14,8 +14,10 @@
 # ----------------------------------------------------------------------------
 # Weighted mean of rate over each factor x factor block, weighted by weight
 # (CROPGRIDS harvested area, ha; NPKGRIDS rates are per ha harvested).
-# Negative or non-finite weights (ocean = -1) count as 0. Blocks with no
-# positive weight are NA. Errors if a cell has positive weight but no
+# Negative or non-finite weights (ocean = -1) count as 0. A block with no
+# positive weight takes the unweighted mean of its valid (finite, >= 0)
+# rates instead, and is NA only when it has no valid rate; its weight stays
+# 0, so applied-N mass is unchanged. Errors if a cell has positive weight but no
 # valid (finite, >= 0) rate, if the input is wrongly shaped (not 2-D,
 # rate/weight dims differ, dims not a multiple of factor, lon/lat lengths
 # not matching the dims), or if lon is not already ascending.
@@ -51,6 +53,12 @@ aggregate_weighted_to_halfdegree <- function(rate, weight, lon, lat, factor = 10
   out <- matrix(NA_real_, nx, ny)
   has_area <- den > 0
   out[has_area] <- num[has_area] / den[has_area]
+  # No harvested area in the block: unweighted mean of the valid rates.
+  valid <- is.finite(rate) & rate >= 0
+  n_valid <- matrix(colSums(block_columns(valid * 1, factor)), nx, ny)
+  sum_valid <- matrix(colSums(block_columns(r, factor)), nx, ny)
+  fallback <- !has_area & n_valid > 0
+  out[fallback] <- sum_valid[fallback] / n_valid[fallback]
 
   lon_out <- stop_unless_ascending(block_centres(lon, factor),
                                    "aggregate_weighted_to_halfdegree: lon")
