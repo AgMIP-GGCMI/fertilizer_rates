@@ -264,7 +264,7 @@ main_isimip4 <- function(crop, run_name) {
              base_year = isimip4_base_year,
              scaling_method = method,
              isimip_run = run_name,
-             fixed_soc_year = if (is.na(out$fixed_year)) "none" else out$fixed_year,
+             fixed_soc_year = if (is.na(out$fixed_year)) "none" else as.character(out$fixed_year),
              creation_date = as.character(Sys.Date()),
              contact = "info@pik-potsdam.de",
              institution = "Potsdam Institute for Climate Impact Research"))

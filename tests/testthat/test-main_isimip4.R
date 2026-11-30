@@ -136,7 +136,7 @@ test_that("written outputs carry the contact, institution, method and fixed-soc 
     expect_equal(att(f, "scaling_method"), "lambda")
   }
   expect_equal(att(series, "fixed_soc_year"), "none")
-  expect_equal(as.character(att(fixed, "fixed_soc_year")), "2021")
+  expect_equal(att(fixed, "fixed_soc_year"), "2021")
 })
 
 test_that("the comparison reads the series output files only, in order", {
