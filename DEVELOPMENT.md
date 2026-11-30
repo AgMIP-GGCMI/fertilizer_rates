@@ -143,7 +143,7 @@ testthat writes the mismatched render to `tests/testthat-slow/_snaps/plot_diagno
 
 If the change is intentional, accept the new baseline:
 
-    Rscript tools/accept_diagnostics_baseline.R
+    Rscript tools/accept_diagnostics_baseline.R plot_diagnostics_regression
 
 Then commit the updated snapshot files alongside the code change that produced them.
 
