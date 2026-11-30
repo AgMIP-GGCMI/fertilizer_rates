@@ -39,7 +39,8 @@ snapshot_all_pngs <- function(tmp_dir) {
   }
 }
 
-# The first 3 time steps of the file, or the last 3 when last = TRUE.
+# The first 3 time steps of the file, or the last 3 when last = TRUE, with the
+# time axis's calendar attribute (NULL if it has none).
 read_3_steps <- function(path, var_name, last = FALSE) {
   nc <- ncdf4::nc_open(path)
   on.exit(ncdf4::nc_close(nc), add = TRUE)
@@ -50,7 +51,8 @@ read_3_steps <- function(path, var_name, last = FALSE) {
                             start = c(1, 1, idx[1]), count = c(-1, -1, 3)),
     lon  = ncdf4::ncvar_get(nc, "lon"),
     lat  = ncdf4::ncvar_get(nc, "lat"),
-    time = time[idx]
+    time = time[idx],
+    calendar = if (ncdf4::ncatt_get(nc, "time", "calendar")$hasatt) ncdf4::ncatt_get(nc, "time", "calendar")$value
   )
 }
 
@@ -73,6 +75,10 @@ expect_isimip4_baselines <- function(tmp, round_subdir, out_pattern, baseline_pa
                  label = sprintf("%s lat coords", method))
     expect_equal(obs$time, exp$time, tolerance = 0,
                  label = sprintf("%s time coords (3 steps)", method))
+    expect_identical(exp$calendar, "365_day",
+                     label = sprintf("%s baseline time calendar", method))
+    expect_identical(obs$calendar, exp$calendar,
+                     label = sprintf("%s time calendar", method))
   }
 }
 

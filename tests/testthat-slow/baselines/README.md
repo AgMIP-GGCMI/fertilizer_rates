@@ -116,20 +116,23 @@ Regenerate after an intentional change to the ISIMIP4 outputs. Accept the change
      time_full <- ncvar_get(in_nc, "time")
      n_time <- length(time_full)
      idx <- if (sl$last) (n_time - 2):n_time else 1:3
-     time_units <- ncatt_get(in_nc, "time", "units")$value
+     time_atts <- ncatt_get(in_nc, "time")
      data <- ncvar_get(in_nc, var_name, start = c(1, 1, idx[1]), count = c(-1, -1, 3))
      var_atts <- ncatt_get(in_nc, var_name)
      glb_atts <- ncatt_get(in_nc, 0)
      nc_close(in_nc)
      dim_lon <- ncdim_def("lon", "degrees_east", lon)
      dim_lat <- ncdim_def("lat", "degrees_north", lat)
-     dim_time <- ncdim_def("time", time_units, time_full[idx])
+     dim_time <- ncdim_def("time", time_atts$units, time_full[idx],
+                           calendar = if (is.null(time_atts$calendar)) NA else time_atts$calendar,
+                           longname = if (is.null(time_atts$long_name)) "time" else time_atts$long_name)
      ncv <- ncvar_def(name = var_name, units = var_atts$units,
                       dim = list(dim_lon, dim_lat, dim_time),
                       missval = var_atts$`_FillValue`, prec = "float",
                       longname = var_atts$long_name, compression = 6, verbose = FALSE)
      out_nc <- nc_create(dst, list(ncv), verbose = FALSE)
      ncvar_put(out_nc, ncv, data, start = c(1, 1, 1), count = c(-1, -1, 3))
+     for (a in setdiff(names(time_atts), c("units", "calendar", "long_name"))) ncatt_put(out_nc, "time", a, time_atts[[a]])
      for (a in names(glb_atts)) ncatt_put(out_nc, 0, a, glb_atts[[a]])
      ncatt_put(out_nc, 0, "history", paste0(
        format(Sys.Date()),
