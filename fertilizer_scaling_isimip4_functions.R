@@ -252,11 +252,13 @@ main_isimip4 <- function(crop, run_name) {
                        crop, run_name, method, start_year, end_year)),
                      ref_year = isimip4_base_year)
     for (out in run$outputs) {
+      out_file <- isimip4_output_file(round_dir, out$template, crop, method)
+      print(paste("Writing output to", out_file))
       write_isimip4_netcdf(
         isimip4_output_slice(scaled, ts$years, out),
         base$lon, base$lat,
         file.path(ts_root, out$template),
-        isimip4_output_file(round_dir, out$template, crop, method),
+        out_file,
         crop,
         list(source = paste0("NPKGRIDS v1.08 N application rates (Nguyen et al. 2024), ",
                              "aggregated to 0.5 degrees weighted by CROPGRIDS v1.08 harvested area, ",
