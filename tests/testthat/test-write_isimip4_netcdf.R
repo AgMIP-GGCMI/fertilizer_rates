@@ -49,3 +49,20 @@ test_that("a template without a time variable is an error", {
                                     file.path(tmp, "o.nc"), "mai", list()),
                "write_isimip4_netcdf: template has no time variable")
 })
+
+test_that("a template whose time variable has no units attribute is an error", {
+  tmp <- withr::local_tempdir()
+  tmpl <- file.path(tmp, "t.nc")
+  dim_lon <- ncdf4::ncdim_def("lon", "degrees_east", c(0.25, 0.75))
+  dim_lat <- ncdf4::ncdim_def("lat", "degrees_north", 0.25)
+  dim_time <- ncdf4::ncdim_def("time", "", 1:2)
+  nc <- ncdf4::nc_create(tmpl, ncdf4::ncvar_def("v", "kg ha-1 yr-1", list(dim_lon, dim_lat, dim_time)))
+  ncdf4::nc_close(nc)
+  nc <- ncdf4::nc_open(tmpl)
+  has_units <- ncdf4::ncatt_get(nc, "time", "units")$hasatt
+  ncdf4::nc_close(nc)
+  expect_false(has_units)
+  expect_error(write_isimip4_netcdf(array(1, c(2, 1, 2)), c(0.25, 0.75), 0.25, tmpl,
+                                    file.path(tmp, "o.nc"), "mai", list()),
+               "write_isimip4_netcdf: template time has no units attribute")
+})
