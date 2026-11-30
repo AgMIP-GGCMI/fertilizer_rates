@@ -56,13 +56,25 @@ R packages come from `renv.lock`, the single source of truth. The image contains
 
 ## Input data and paths
 
-`main()` reads its inputs from, and writes its outputs to, three directories defined in [fertilizer_scaling_settings.R](fertilizer_scaling_settings.R). Each can be overridden by an environment variable; when the variable is unset, the PIK cluster path is used.
+Each round's script reads its inputs from, and writes its outputs to, directories defined in its settings file, each of which can be overridden by an environment variable.
+
+For ISIMIP3b, `main()` uses three directories defined in [fertilizer_scaling_settings.R](fertilizer_scaling_settings.R); when the variable is unset, the PIK cluster path is used.
 
 | Environment variable | Contents | Default (PIK cluster) |
 | --- | --- | --- |
 | `FERT_BASE_PATH_5MIN` | Mueller et al. year-2000 N application rates at 5 arc-minutes, one file per input crop (some GGCMI crops share a file) | `/p/projects/ikiimp/5min_input/toolbox_paper_application/fertilizer_paper/tmp/work_5min` |
 | `FERT_BASE_PATH_TIMESERIES` | ISIMIP3b `n-fertilizer-5crops` time series (LUH2 crop functional types) | `/p/projects/isimip/isimip/ISIMIP3b/InputData/socioeconomic/n-fertilizer` |
 | `FERT_OUTPUT_BASE_PATH` | Output NetCDFs and diagnostic PDFs | `/p/projects/macmit/data/GGCMI/AgMIP.input/phase3/n-fertilizer/group_iii` |
+
+For ISIMIP4, `main_isimip4()` uses five directories defined in [fertilizer_scaling_isimip4_settings.R](fertilizer_scaling_isimip4_settings.R); when the variable is unset, a path under `./data/`, relative to the repo root, is used. Their PIK cluster values are not known yet. The gap-filled inputs planned to replace the current NPKGRIDS and ISIMIP4 files will come in through these variables (see [Known limitations](README.md#known-limitations)).
+
+| Environment variable | Contents | Default |
+| --- | --- | --- |
+| `FERT4_NPKGRIDS_PATH` | NPKGRIDS v1.08 N application rates at 0.05°, one file per input crop | `./data/inputs/NPKGRIDS/data` |
+| `FERT4_CROPGRIDS_PATH` | CROPGRIDS v1.08 harvested area at 0.05°, one file per input crop | `./data/inputs/CROPGRIDS/data` |
+| `FERT4_ISIMIP4A_PATH` | ISIMIP4a `n-fertilizer-5crops` 30arcmin time series, one directory per socioeconomic scenario | `./data/inputs/isimip4a_files` |
+| `FERT4_ISIMIP4B_PATH` | ISIMIP4b `n-fertilizer-5crops` 30arcmin time series, one directory per socioeconomic scenario (its histsoc file is read by every run) | `./data/inputs/isimip4b_files` |
+| `FERT4_OUTPUT_BASE_PATH` | Output NetCDFs and diagnostic PDFs | `./data/outputs/isimip4` |
 
 ### Running off the cluster: `.Renviron` and `data/`
 
@@ -72,15 +84,22 @@ Anywhere other than the PIK cluster (including this devcontainer), copy (or syml
 FERT_BASE_PATH_5MIN=./data/inputs/Napprate_gadm_subnational
 FERT_BASE_PATH_TIMESERIES=./data/inputs/isimip_files
 FERT_OUTPUT_BASE_PATH=./data/outputs
+FERT4_NPKGRIDS_PATH=./data/inputs/NPKGRIDS/data
+FERT4_CROPGRIDS_PATH=./data/inputs/CROPGRIDS/data
+FERT4_ISIMIP4A_PATH=./data/inputs/isimip4a_files
+FERT4_ISIMIP4B_PATH=./data/inputs/isimip4b_files
+FERT4_OUTPUT_BASE_PATH=./data/outputs/isimip4
 ```
+
+The `FERT4_*` lines repeat the ISIMIP4 defaults, so they are needed only for inputs or outputs kept elsewhere.
 
 Both `.Renviron` and `data/` are gitignored, so every checkout needs its own copy — including each git worktree. Symlinking `data/inputs` (not `data` itself, which `.gitignore` only matches as a real directory), or using absolute paths in `.Renviron`, avoids duplicating the input files.
 
 How `.Renviron` is picked up:
 
-- R reads it only when started with the repo root as the working directory. The relative paths above resolve against that directory too. (`fertilizer_scaling_isimip3b.R` has to be run from the repo root anyway, because it `source()`s its siblings by relative path.)
+- R reads it only when started with the repo root as the working directory. The relative paths above resolve against that directory too. (`fertilizer_scaling_isimip3b.R` and `fertilizer_scaling_isimip4.R` have to be run from the repo root anyway, because they `source()` their siblings by relative path; the ISIMIP4 defaults are relative to it too.)
 - Its values take precedence over same-named variables exported in your shell: `FERT_OUTPUT_BASE_PATH=/tmp/x Rscript …` has no effect while `.Renviron` sets that variable.
-- `Rscript --vanilla` skips it. The SLURM job script `submit_fertilizer_scaling_full.jcf` runs that way (from a hard-coded checkout directory, through `slurm_run_task.sh`, which it sources), so cluster jobs ignore `.Renviron` and use the default paths — unless a `FERT_*` variable is exported in the shell you run `sbatch` from, which SLURM passes through by default.
+- `Rscript --vanilla` skips it. The SLURM job script `submit_fertilizer_scaling_full.jcf` runs that way (from a hard-coded checkout directory, through `slurm_run_task.sh`, which it sources), so cluster jobs ignore `.Renviron` and use the default paths — unless a `FERT_*` variable is exported in the shell you run `sbatch` from, which SLURM passes through by default. The ISIMIP4 job, `submit_fertilizer_scaling_isimip4.jcf`, runs the same way but has no usable defaults on the cluster: it exits with status 5 unless all five `FERT4_*` variables are exported (see [ISIMIP4 production sweep](README.md#isimip4-production-sweep-pik-cluster)).
 
 Expected layout under `data/`:
 
@@ -89,21 +108,49 @@ data/
 ├── inputs/
 │   ├── Napprate_gadm_subnational/
 │   │   └── <input>Napprate_gadm_subnational.nc               # e.g. maizeNapprate_gadm_subnational.nc
-│   └── isimip_files/
+│   ├── isimip_files/
+│   │   ├── histsoc/
+│   │   │   └── n-fertilizer-5crops_histsoc_annual_1850_2014.nc
+│   │   └── <ssp>soc-adapt/                                   # e.g. ssp126soc-adapt/
+│   │       └── n-fertilizer-5crops_<iam>_<gcm>_<ssp>_annual_2015_2100.nc
+│   ├── NPKGRIDS/data/
+│   │   └── NPKGRIDSv1.08_<input>.nc                          # e.g. NPKGRIDSv1.08_maize.nc
+│   ├── CROPGRIDS/data/
+│   │   └── CROPGRIDSv1.08_<input>.nc                         # e.g. CROPGRIDSv1.08_maize.nc
+│   ├── isimip4a_files/
+│   │   ├── histsoc/
+│   │   │   ├── n-fertilizer-5crops_histsoc_30arcmin_annual_1850_1900.nc
+│   │   │   └── n-fertilizer-5crops_histsoc_30arcmin_annual_1901_2025.nc
+│   │   ├── 1901soc/
+│   │   │   ├── n-fertilizer-5crops_1901soc_30arcmin_annual_1850_1900.nc
+│   │   │   └── n-fertilizer-5crops_1901soc_30arcmin_annual_1901_2025.nc
+│   │   └── 2021soc/
+│   │       ├── n-fertilizer-5crops_2021soc_30arcmin_annual_1850_1900.nc
+│   │       └── n-fertilizer-5crops_2021soc_30arcmin_annual_1901_2025.nc
+│   └── isimip4b_files/
 │       ├── histsoc/
-│       │   └── n-fertilizer-5crops_histsoc_annual_1850_2014.nc
-│       └── <ssp>soc-adapt/                                   # e.g. ssp126soc-adapt/
-│           └── n-fertilizer-5crops_<iam>_<gcm>_<ssp>_annual_2015_2100.nc
-└── outputs/                                                  # created by the script
+│       │   └── n-fertilizer-5crops_histsoc_30arcmin_annual_1850_2021.nc
+│       ├── 1850soc/
+│       │   └── n-fertilizer-5crops_1850soc_30arcmin_annual_1850_2021.nc
+│       ├── 2021soc/
+│       │   └── n-fertilizer-5crops_2021soc_30arcmin_annual_2022_2100.nc
+│       ├── ssp1vlsoc-noadapt/
+│       │   └── n-fertilizer-5crops_ssp1vl_30arcmin_annual_2022_2100.nc
+│       └── ssp3hsoc-noadapt/
+│           └── n-fertilizer-5crops_ssp3h_30arcmin_annual_2022_2100.nc
+└── outputs/                                                  # created by the scripts (ISIMIP4 under outputs/isimip4/)
 ```
 
-- `<input>` is the crop's file base name from `crop_to_inputfile` in the settings file. Several crops share one (`swh` and `wwh` both read `wheat…`; `ri1` and `ri2` both read `rice…`).
-- Future-scenario runs also read the histsoc time-series file, because its year-2000 slice is the scaling baseline.
-- The script builds the same relative paths under the cluster defaults, so copying files across with their subdirectories keeps the layout correct. You only need the files for the crops and scenarios you plan to run.
+- `<input>` is the crop's file base name from `ggcmi_crop_to_inputcrop` in `fertilizer_scaling_common_settings.R` (ISIMIP3b's settings file calls it `crop_to_inputfile`). Several crops share one (`swh` and `wwh` both read `wheat…`; `ri1` and `ri2` both read `rice…`).
+- ISIMIP3b future-scenario runs also read the histsoc time-series file, because its year-2000 slice is the scaling baseline.
+- Every ISIMIP4 run, the 4a run included, reads the ISIMIP4b histsoc file, because its 2020 slice and its 1850–2021 series give the scaling parameters. Each ISIMIP4 run also reads the template of each of its outputs (the `1901soc`, `2021soc` and `1850soc` files only for their time axes); the [runs table](README.md#running-one-isimip4-job) says which run writes which files.
+- Each script builds the same relative paths under whatever directories its variables point at, so copying files across with their subdirectories keeps the layout correct. You only need the files for the crops and scenarios or runs you plan to run.
 
 ### Missing inputs
 
-Most missing inputs are not errors. If the 5-arcmin file or the scenario's own time-series file is missing, `main()` prints `Input file does not exist: <path>` or `Time series file does not exist: <path>`, returns without writing anything, and the process still exits with status 0. The log's final `Completed processing for <crop>` line appears even then, so if a run produces no output, look for the `does not exist` line. (A future-scenario run whose histsoc time-series file is missing, or lacks the crop's variable, does stop with an error: `Time series file does not exist: <path>` or `Variable <funcgroup> not found in time series file: <path>`.)
+In ISIMIP3b, most missing inputs are not errors. If the 5-arcmin file or the scenario's own time-series file is missing, `main()` prints `Input file does not exist: <path>` or `Time series file does not exist: <path>`, returns without writing anything, and the process still exits with status 0. The log's final `Completed processing for <crop>` line appears even then, so if a run produces no output, look for the `does not exist` line. (A future-scenario run whose histsoc time-series file is missing, or lacks the crop's variable, does stop with an error: `Time series file does not exist: <path>` or `Variable <funcgroup> not found in time series file: <path>`.)
+
+In ISIMIP4, every missing input is an error. `main_isimip4()` stops with `Input file does not exist: <path>` (NPKGRIDS or CROPGRIDS), `Time series file does not exist: <path>` (a time series, including the ISIMIP4b histsoc file) or `Template file does not exist: <path>` (an output's template), and the process exits with status 1. An unknown crop or run is an error too.
 
 ## Testing
 
@@ -111,7 +158,7 @@ Run the full test suite (unit tests + PNG regression tests):
 
     Rscript tests/testthat.R
 
-The PNG regression tests render diagnostic plots for two ISIMIP3b reference scenarios (`mai histsoc` and `mai ssp126 image gfdl-esm4`) and two ISIMIP4 runs (`mai 4b-histsoc` and `mai 4b-ssp1vlsoc-noadapt`) and compare them byte-for-byte against committed baseline PNGs. The slow suite takes about 95 seconds, and the full suite (fast and slow together) about 100 seconds. The renders enable both scaling methods (relative and lambda) even though production runs lambda only, so the baseline PNGs include relative-method and relative-vs-lambda comparison pages, and the NetCDF baselines include a relative-method file for the ISIMIP3b `mai ssp126` scenario and for each ISIMIP4 run.
+The PNG regression tests render diagnostic plots for two ISIMIP3b reference scenarios (`mai histsoc` and `mai ssp126 image gfdl-esm4`) and two ISIMIP4 runs (`mai 4b-histsoc` and `mai 4b-ssp1vlsoc-noadapt`) and compare them byte-for-byte against committed baseline PNGs. The slow suite takes about 105 seconds, and the full suite (fast and slow together) about 110 seconds. The renders enable both scaling methods (relative and lambda) even though production runs lambda only, so the baseline PNGs include relative-method and relative-vs-lambda comparison pages, and the NetCDF baselines include a relative-method file for the ISIMIP3b `mai ssp126` scenario and for each ISIMIP4 run.
 
 To skip the slow tests during rapid iteration:
 
@@ -121,19 +168,21 @@ To skip the slow tests during rapid iteration:
 
 Only the PNG regression tests (`tests/testthat-slow/test-plot_diagnostics_regression.R`, and `tests/testthat-slow/test-isimip4_png_regression.R`, described below) and the ISIMIP4 real-data checks (`tests/testthat-slow/test-isimip4_real_data.R`, described below) need real input data. Everything else — all of `tests/testthat/` plus `tests/testthat-slow/test-main_full_runs.R` — uses in-memory arrays or tiny synthetic NetCDFs written to temporary directories.
 
-The PNG regression tests run `main()` on real inputs, found through `FERT_BASE_PATH_5MIN` and `FERT_BASE_PATH_TIMESERIES` as described in [Input data and paths](#input-data-and-paths). (Their outputs go to a temporary directory whatever `FERT_OUTPUT_BASE_PATH` says.) With the `.Renviron` shown there, they need:
+The ISIMIP3b PNG regression tests run `main()` on real inputs, found through `FERT_BASE_PATH_5MIN` and `FERT_BASE_PATH_TIMESERIES` as described in [Input data and paths](#input-data-and-paths). (Their outputs go to a temporary directory whatever `FERT_OUTPUT_BASE_PATH` says.) With the `.Renviron` shown there, they need:
 
 - `data/inputs/Napprate_gadm_subnational/maizeNapprate_gadm_subnational.nc`
 - `data/inputs/isimip_files/histsoc/n-fertilizer-5crops_histsoc_annual_1850_2014.nc`
 - `data/inputs/isimip_files/ssp126soc-adapt/n-fertilizer-5crops_image_gfdl-esm4_ssp126_annual_2015_2100.nc`
 
-`tests/testthat-slow/test-isimip4_real_data.R` and `tests/testthat-slow/test-isimip4_png_regression.R` read the real NPKGRIDS and CROPGRIDS files (default `./data/inputs/NPKGRIDS/data` and `./data/inputs/CROPGRIDS/data`, overridable with `FERT4_NPKGRIDS_PATH` and `FERT4_CROPGRIDS_PATH`). The real-data end-to-end test reads the ISIMIP4a and ISIMIP4b time-series files of all four runs, and the PNG regression tests those of their two 4b runs (default `./data/inputs/isimip4a_files` and `./data/inputs/isimip4b_files`, overridable with `FERT4_ISIMIP4A_PATH` and `FERT4_ISIMIP4B_PATH`).
+`tests/testthat-slow/test-isimip4_real_data.R` and `tests/testthat-slow/test-isimip4_png_regression.R` read the real NPKGRIDS and CROPGRIDS files (default `./data/inputs/NPKGRIDS/data` and `./data/inputs/CROPGRIDS/data`, overridable with `FERT4_NPKGRIDS_PATH` and `FERT4_CROPGRIDS_PATH`). The real-data end-to-end test reads the ISIMIP4a and ISIMIP4b time-series files of all four runs, and the PNG regression tests those of their two 4b runs (default `./data/inputs/isimip4a_files` and `./data/inputs/isimip4b_files`, overridable with `FERT4_ISIMIP4A_PATH` and `FERT4_ISIMIP4B_PATH`). [Input data and paths](#input-data-and-paths) shows where each file sits. The real-data test file takes about a minute on its own (`Rscript -e 'testthat::test_dir("tests/testthat-slow", filter = "isimip4_real_data")'`).
 
 Run the test and coverage scripts from the repo root (`Rscript tests/testthat.R`, not `cd tests && Rscript testthat.R`); otherwise `.Renviron` isn't loaded and the tests look for inputs at the cluster paths.
 
-If the inputs can't be found, the suite does not say so directly. Look in the test output for the `Input file does not exist:` or `Time series file does not exist:` lines that `main()` prints (see [Missing inputs](#missing-inputs)). In that case the `mai histsoc` test is reported as **skipped ("empty test")**, because `main()` returns early and produces no PNGs to compare, and the `mai ssp126` test fails, either on a missing output file or with that same `does not exist` message as an error. Even with the inputs present, the slow suite reports 4 expected "empty test" skips (from the relative-method base-year and relative-changes checks) and 2 warnings ("Could not find suitable cell for relative change test"), 2 skips and 1 warning each from the ISIMIP3b `mai ssp126` test and the ISIMIP4 `mai 4b-ssp1vlsoc-noadapt` test (WARN 2 / SKIP 4 in the suite's summary line), which have nothing to check because a future scenario's output has no base year. Those skips are not a sign of missing inputs; missing inputs also make the `mai ssp126` test fail and print `does not exist` lines.
+If the ISIMIP3b inputs can't be found, the suite does not say so directly. Look in the test output for the `Input file does not exist:` or `Time series file does not exist:` lines that `main()` prints (see [Missing inputs](#missing-inputs)). In that case the `mai histsoc` test is reported as **skipped ("empty test")**, because `main()` returns early and produces no PNGs to compare, and the `mai ssp126` test fails, either on a missing output file or with that same `does not exist` message as an error.
 
 Missing ISIMIP4 inputs are different: in `test-isimip4_real_data.R`, the base-map test is reported as skipped with the reason "NPKGRIDS/CROPGRIDS not available" when the NPKGRIDS or CROPGRIDS files are missing, and the end-to-end test is skipped with "ISIMIP4 inputs not available" when those or any ISIMIP4a/4b time-series or template file are missing. The two tests in `test-isimip4_png_regression.R` are skipped with the same message when the NPKGRIDS, CROPGRIDS, or the run's time-series or template files are missing.
+
+Even with all the inputs present, the slow suite reports 4 expected "empty test" skips (from the relative-method base-year and relative-changes checks) and 2 warnings ("Could not find suitable cell for relative change test"), 2 skips and 1 warning each from the ISIMIP3b `mai ssp126` test and the ISIMIP4 `mai 4b-ssp1vlsoc-noadapt` test (WARN 2 / SKIP 4 in the suite's summary line), which have nothing to check because a future scenario's output has no base year. Those skips are not a sign of missing inputs; missing ISIMIP3b inputs also make the `mai ssp126` test fail and print `does not exist` lines.
 
 ### When a PNG snapshot fails
 
@@ -149,7 +198,7 @@ The ISIMIP4 snapshots (`tests/testthat-slow/test-isimip4_png_regression.R`) work
 
 Then commit the updated snapshot files alongside the code change that produced them.
 
-To render the same diagnostics PNGs by hand, run `Rscript tools/render_diagnostics_png.R --both-methods <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]`; the flag sets `scaling_methods` to `c("relative", "lambda")`, the regression test's method set, whereas the default uses only the methods in `fertilizer_scaling_settings.R` (lambda in production).
+To render the same ISIMIP3b diagnostics PNGs by hand, run `Rscript tools/render_diagnostics_png.R --both-methods <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]`; the flag sets `scaling_methods` to `c("relative", "lambda")`, the regression test's method set, whereas the default uses only the methods in `fertilizer_scaling_settings.R` (lambda in production). The command covers ISIMIP3b only. The ISIMIP4 test renders through `render_isimip4_diagnostics_to_png(<png_output_dir>, <crop>, <run>)` in `tools/diagnostics_png_harness.R`, after setting `isimip4_scaling_methods` to `c("relative", "lambda")`; it has no command-line wrapper.
 
 ### Environment caveat
 
@@ -157,13 +206,15 @@ Byte-identical PNG output is expected only inside this repo's devcontainer (`roc
 
 ### Checking NetCDF outputs bit-for-bit
 
-Run from the repo root with the inputs from [Test input data](#test-input-data) in place. Capture outputs with `rm -rf data/outputs-new && Rscript tools/render_diagnostics_png.R --both-methods data/outputs-new/histsoc mai histsoc && Rscript tools/render_diagnostics_png.R --both-methods data/outputs-new/ssp126 mai ssp126 image gfdl-esm4`; each capture writes its NetCDFs under `<dir>/nc-outputs/`.
+This procedure covers ISIMIP3b. Run from the repo root with the inputs from [Test input data](#test-input-data) in place. Capture outputs with `rm -rf data/outputs-new && Rscript tools/render_diagnostics_png.R --both-methods data/outputs-new/histsoc mai histsoc && Rscript tools/render_diagnostics_png.R --both-methods data/outputs-new/ssp126 mai ssp126 image gfdl-esm4`; each capture writes its NetCDFs under `<dir>/nc-outputs/`.
 
 Do the reference capture once, before making changes, using `data/outputs-ref` in place of `data/outputs-new`; re-running the capture command against `data/outputs-ref` would delete the reference because of the `rm -rf`.
 
 Compare them with `Rscript tools/compare_netcdf_outputs.R data/outputs-ref data/outputs-new`, which prints one `<STATUS> <path> <ref_bytes> -> <new_bytes> bytes <detail>` line per `.nc` file (sizes are informational) and exits with status 1 if any file is not `OK` or if no `.nc` files are found in either directory.
 
 Bit-for-bit means identical dimension names, lengths, units and coordinate values; identical variable data (including the NA pattern), all variable attributes, missval and precision; and identical global attributes except `creation_date`. Compression level and file size are not compared.
+
+For ISIMIP4 there is no capture command. The slow suite compares 3 time steps of `mai 4b-histsoc` and `mai 4b-ssp1vlsoc-noadapt` with the NetCDF baselines, and the real-data test checks the four runs' outputs against each other. For a full comparison, run `fertilizer_scaling_isimip4.R` for the same crop and runs before and after a change (e.g. `mai` with each of the four runs), with `FERT4_OUTPUT_BASE_PATH` set to a different directory each time (in `.Renviron` if that sets it, since it overrides the shell), and compare the two directories with `tools/compare_netcdf_outputs.R`. The script writes only the methods in `isimip4_scaling_methods` (lambda in production); to include relative, unlike the ISIMIP3b capture's `--both-methods`, produce the outputs in an R session that sets `isimip4_scaling_methods <- c("relative", "lambda")` and `isimip4_output_base_path` after sourcing the settings, as in [the baselines README](tests/testthat-slow/baselines/README.md#isimip4).
 
 ## Coverage
 
@@ -173,7 +224,7 @@ Generate a line-coverage report for `fertilizer_scaling_functions.R` and `fertil
 
 This needs `covr`, which is locked in `renv.lock` and restored automatically with the other packages.
 
-The script instruments those two files with `covr` and runs both the fast and slow test suites against it. The slow PNG-regression tests are required to cover `main()`, `plot_diagnostics()`, and `compare_relative_lambda()` — they are exercised end-to-end rather than unit-tested — so the run takes about 1.75 minutes.
+The script instruments those two files with `covr` and runs both the fast and slow test suites against it. The slow PNG-regression tests are required to cover `main()`, `plot_diagnostics()`, and `compare_relative_lambda()` — they are exercised end-to-end rather than unit-tested — so the run takes about 2 minutes.
 
 It prints a per-file summary to the console and, when the optional rendering deps are available, also writes a per-line HTML report to `coverage.html` (gitignored). Open it in a browser to see exactly which expressions went uncovered. The HTML deps (`DT`, `htmltools`) are locked in `renv.lock`, so `renv::restore()` installs them. If they are missing from your library the HTML step is skipped; install them with:
 
@@ -183,7 +234,7 @@ Pass an optional threshold percentage to fail the run when coverage drops below 
 
     Rscript tests/coverage.R 90
 
-A companion fast-only report measures the support library files (`fertilizer_scaling_isimip4_functions.R`, `fertilizer_scaling_plot_diagnostics_functions.R`, `tools/diagnostics_png_harness.R`, `tools/netcdf_compare.R`) using just the fast suite — it runs in about 10 seconds. The settings files are loaded through the same list so the tests can run, but covr reports no per-file figure for them (assignments only). The PNG harness reports 0% because only the slow suite exercises it, the plot-diagnostics helpers are covered only as far as the fast tests reach them, and `tools/netcdf_compare.R` is covered by its own fast unit tests. It writes `coverage_fast.html` under the same DT/htmltools condition as above:
+A companion fast-only report measures the support library files (`fertilizer_scaling_isimip4_functions.R`, `fertilizer_scaling_plot_diagnostics_functions.R`, `tools/diagnostics_png_harness.R`, `tools/netcdf_compare.R`) using just the fast suite — it runs in about 10 seconds. The three settings files (`fertilizer_scaling_common_settings.R`, `fertilizer_scaling_settings.R` and `fertilizer_scaling_isimip4_settings.R`) are loaded through the same list so the tests can run, but covr reports no per-file figure for them (assignments only). The PNG harness reports 0% because only the slow suite exercises it, the plot-diagnostics helpers are covered only as far as the fast tests reach them, and `tools/netcdf_compare.R` is covered by its own fast unit tests. It writes `coverage_fast.html` under the same DT/htmltools condition as above:
 
     Rscript tests/coverage_fast.R
 
