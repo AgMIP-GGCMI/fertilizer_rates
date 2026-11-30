@@ -13,7 +13,7 @@
 # of the production runtime path or used by the PNG-regression and
 # output-verification tooling.
 # Excludes CLI scripts (fertilizer_scaling_isimip3b.R, fertilizer_scaling_isimip4.R, tools/render_diagnostics_png.R,
-# tools/accept_diagnostics_baseline.R, tools/compare_netcdf_outputs.R) because they execute at top level
+# tools/accept_diagnostics_baseline.R, tools/compare_netcdf_outputs.R, tools/regenerate_netcdf_baselines.R) because they execute at top level
 # and can't be safely sourced into covr's evaluation env. Coverage of
 # fertilizer_scaling_functions.R itself is measured by tests/coverage.R,
 # which also measures fertilizer_scaling_isimip4_functions.R, with both
