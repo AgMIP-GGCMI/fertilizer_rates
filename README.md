@@ -165,7 +165,7 @@ Outputs go under `<output>`, the value of `FERT4_OUTPUT_BASE_PATH` (by default `
 
 The NetCDF's directory, `<soc>` and years come from its template; for example, `mai 4b-histsoc` writes `<output>/isimip4b/histsoc/lambda/n-fertilizer_mai_histsoc_lambda_30arcmin_annual_1850_2021.nc`, and `mai 4b-ssp1vlsoc-noadapt` writes `<output>/isimip4b/ssp1vlsoc-noadapt/lambda/n-fertilizer_mai_ssp1vl_lambda_30arcmin_annual_2022_2100.nc`. There is one diagnostics PDF per run and method, covering the run's series years (e.g. `n-fertilizer_mai_4a-histsoc_lambda_1850_2025_diagnostics.pdf`).
 
-Each NetCDF has one data variable, `fertl_<crop>` (kg ha⁻¹ yr⁻¹), on the 0.5° grid with latitude ascending (the ISIMIP input files run north to south), and the template's time axis (values, units and calendar). Global attributes record the run (`isimip_run`), the method (`scaling_method`), the base year (`base_year`) and, for a `<year>soc` file, the repeated year (`fixed_soc_year`, `none` for a series file).
+Each NetCDF has one data variable, `fertl_<crop>` (kg ha⁻¹ yr⁻¹), on the 0.5° grid with latitude ascending (the ISIMIP input files run north to south), and the template's time axis (values, units and calendar). Global attributes record the run (`isimip_run`), the method (`scaling_method`), the base year (`base_year`) and, for a `<year>soc` file, the repeated year (`fixed_soc_year`, a number; absent from series files).
 
 When both methods are enabled, a comparison PDF of the run's series files is also written:
 

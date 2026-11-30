@@ -254,22 +254,24 @@ main_isimip4 <- function(crop, run_name) {
     for (out in run$outputs) {
       out_file <- isimip4_output_file(round_dir, out$template, crop, method)
       print(paste("Writing output to", out_file))
+      # fixed_soc_year (a number) is present only in fixed-soc outputs.
+      fixed_att <- if (is.na(out$fixed_year)) list() else list(fixed_soc_year = out$fixed_year)
       write_isimip4_netcdf(
         isimip4_output_slice(scaled, ts$years, out),
         base$lon, base$lat,
         file.path(ts_root, out$template),
         out_file,
         crop,
-        list(source = paste0("NPKGRIDS v1.08 N application rates (Nguyen et al. 2024), ",
+        c(list(source = paste0("NPKGRIDS v1.08 N application rates (Nguyen et al. 2024), ",
                              "aggregated to 0.5 degrees weighted by CROPGRIDS v1.08 harvested area, ",
                              "scaled by ISIMIP", run$root, " ", funcgroup, " time series"),
              base_year = isimip4_base_year,
              scaling_method = method,
-             isimip_run = run_name,
-             fixed_soc_year = if (is.na(out$fixed_year)) "none" else as.character(out$fixed_year),
-             creation_date = as.character(Sys.Date()),
-             contact = "info@pik-potsdam.de",
-             institution = "Potsdam Institute for Climate Impact Research"))
+             isimip_run = run_name),
+          fixed_att,
+          list(creation_date = as.character(Sys.Date()),
+               contact = "info@pik-potsdam.de",
+               institution = "Potsdam Institute for Climate Impact Research")))
     }
     scaled_by_method[[method]] <- scaled
   }

@@ -135,8 +135,13 @@ test_that("written outputs carry the contact, institution, method and fixed-soc 
     expect_equal(att(f, "institution"), "Potsdam Institute for Climate Impact Research")
     expect_equal(att(f, "scaling_method"), "lambda")
   }
-  expect_equal(att(series, "fixed_soc_year"), "none")
-  expect_equal(att(fixed, "fixed_soc_year"), "2021")
+  has_att <- function(path, name) {
+    nc <- ncdf4::nc_open(path)
+    on.exit(ncdf4::nc_close(nc))
+    ncdf4::ncatt_get(nc, 0, name)$hasatt
+  }
+  expect_false(has_att(series, "fixed_soc_year"))
+  expect_identical(att(fixed, "fixed_soc_year"), 2021)
 })
 
 test_that("the comparison reads the series output files only, in order", {
