@@ -12,10 +12,12 @@
 # Scope: instruments the support library files that are sourced as part
 # of the production runtime path or used by the PNG-regression and
 # output-verification tooling.
-# Excludes CLI scripts (fertilizer_scaling_isimip3b.R, tools/render_diagnostics_png.R,
+# Excludes CLI scripts (fertilizer_scaling_isimip3b.R, fertilizer_scaling_isimip4.R, tools/render_diagnostics_png.R,
 # tools/accept_diagnostics_baseline.R, tools/compare_netcdf_outputs.R) because they execute at top level
 # and can't be safely sourced into covr's evaluation env. Coverage of
-# fertilizer_scaling_functions.R itself is measured by tests/coverage.R.
+# fertilizer_scaling_functions.R itself is measured by tests/coverage.R,
+# which also measures fertilizer_scaling_isimip4_functions.R, with both
+# suites; here that file is measured with the fast tests only.
 #
 # This is "fast" because only tests/testthat/ files are used; the slow
 # PNG-regression suite (which is what exercises the PNG helpers
@@ -30,7 +32,10 @@ if (!requireNamespace("covr", quietly = TRUE)) {
 }
 
 source_files <- c(
+  "fertilizer_scaling_common_settings.R",
   "fertilizer_scaling_settings.R",
+  "fertilizer_scaling_isimip4_settings.R",
+  "fertilizer_scaling_isimip4_functions.R",
   "fertilizer_scaling_plot_diagnostics_functions.R",
   "tools/diagnostics_png_harness.R",
   "tools/netcdf_compare.R"
@@ -56,7 +61,9 @@ tests_fast <- list.files("tests/testthat", pattern = "^test-.*\\.R$", full.names
 # fertilizer_scaling_plot_diagnostics_functions.R puts a plain copy in
 # globalenv, but env-rooted lookups from instrumented callers find the
 # instrumented copy in env first, so coverage counts accumulate
-# correctly.
+# correctly. fertilizer_scaling_isimip4_functions.R reaches the fast tests
+# through source_files and calls the shared functions.R helpers only at
+# run time, which is why fn_bootstrap can load after it.
 fn_bootstrap <- "fertilizer_scaling_functions.R"
 
 cov <- covr::file_coverage(

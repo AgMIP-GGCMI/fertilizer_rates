@@ -165,13 +165,13 @@ Bit-for-bit means identical dimension names, lengths, units and coordinate value
 
 ## Coverage
 
-Generate a line-coverage report for `fertilizer_scaling_functions.R`:
+Generate a line-coverage report for `fertilizer_scaling_functions.R` and `fertilizer_scaling_isimip4_functions.R`:
 
     Rscript tests/coverage.R
 
 This needs `covr`, which is locked in `renv.lock` and restored automatically with the other packages.
 
-The script instruments the source file with `covr` and runs both the fast and slow test suites against it. The slow PNG-regression tests are required to cover `main()`, `plot_diagnostics()`, and `compare_relative_lambda()` — they are exercised end-to-end rather than unit-tested — so the run takes about 30 seconds.
+The script instruments those two files with `covr` and runs both the fast and slow test suites against it. The slow PNG-regression tests are required to cover `main()`, `plot_diagnostics()`, and `compare_relative_lambda()` — they are exercised end-to-end rather than unit-tested — so the run takes about 1.5 minutes.
 
 It prints a per-file summary to the console and, when the optional rendering deps are available, also writes a per-line HTML report to `coverage.html` (gitignored). Open it in a browser to see exactly which expressions went uncovered. The HTML deps (`DT`, `htmltools`) are locked in `renv.lock`, so `renv::restore()` installs them. If they are missing from your library the HTML step is skipped; install them with:
 
@@ -181,7 +181,7 @@ Pass an optional threshold percentage to fail the run when coverage drops below 
 
     Rscript tests/coverage.R 90
 
-A companion fast-only report measures the support library files (`fertilizer_scaling_settings.R`, `fertilizer_scaling_plot_diagnostics_functions.R`, `tools/diagnostics_png_harness.R`, `tools/netcdf_compare.R`) using just the fast suite — it runs in seconds. The PNG harness reports 0% because only the slow suite exercises it, the plot-diagnostics helpers are covered only as far as the fast tests reach them, and `tools/netcdf_compare.R` is covered by its own fast unit tests. It writes `coverage_fast.html` under the same DT/htmltools condition as above:
+A companion fast-only report measures the support library files (`fertilizer_scaling_isimip4_functions.R`, `fertilizer_scaling_plot_diagnostics_functions.R`, `tools/diagnostics_png_harness.R`, `tools/netcdf_compare.R`) using just the fast suite — it runs in about 10 seconds. The settings files are loaded through the same list so the tests can run, but covr reports no per-file figure for them (assignments only). The PNG harness reports 0% because only the slow suite exercises it, the plot-diagnostics helpers are covered only as far as the fast tests reach them, and `tools/netcdf_compare.R` is covered by its own fast unit tests. It writes `coverage_fast.html` under the same DT/htmltools condition as above:
 
     Rscript tests/coverage_fast.R
 
