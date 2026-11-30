@@ -153,3 +153,11 @@ test_that("the comparison reads the series output files only, in order", {
                                      "n-fertilizer_mai_histsoc_lambda_x_2018_2021.nc"))
   expect_equal(cap$years, list(2018:2021))
 })
+
+test_that("a missing template is reported up front and nothing is written", {
+  fx <- setup_isimip4_fixture()
+  template <- file.path(isimip4_ts_roots[["4b"]], "fixsoc/n-fertilizer-5crops_2021soc_x_2022_2024.nc")
+  file.remove(template)
+  expect_error(main_isimip4("mai", "t-histsoc"), "main_isimip4: 1 input file\\(s\\) missing.*2021soc_x_2022_2024\\.nc")
+  expect_false(dir.exists(fx$out))
+})

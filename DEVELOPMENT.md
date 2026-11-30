@@ -150,7 +150,7 @@ data/
 
 In ISIMIP3b, most missing inputs are not errors. If the 5-arcmin file or the scenario's own time-series file is missing, `main()` prints `Input file does not exist: <path>` or `Time series file does not exist: <path>`, returns without writing anything, and the process still exits with status 0. The log's final `Completed processing for <crop>` line appears even then, so if a run produces no output, look for the `does not exist` line. (A future-scenario run whose histsoc time-series file is missing, or lacks the crop's variable, does stop with an error: `Time series file does not exist: <path>` or `Variable <funcgroup> not found in time series file: <path>`.)
 
-In ISIMIP4, every missing input is an error. `main_isimip4()` stops with `Input file does not exist: <path>` (NPKGRIDS or CROPGRIDS), `Time series file does not exist: <path>` (a time series, including the ISIMIP4b histsoc file) or `Template file does not exist: <path>` (an output's template), and the process exits with status 1. An unknown crop or run is an error too.
+In ISIMIP4, every missing input is an error. `main_isimip4()` checks every file the run reads (NPKGRIDS, CROPGRIDS, the ISIMIP4b histsoc anchor file, the run's time series and its templates) before computing anything, and stops with one error, `main_isimip4: N input file(s) missing:` followed by the list of paths, and the process exits with status 1. An unknown crop or run is an error too.
 
 ## Testing
 

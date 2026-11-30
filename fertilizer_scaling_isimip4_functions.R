@@ -159,6 +159,26 @@ write_isimip4_netcdf <- function(data, lon, lat, template_file, out_file, crop, 
 }
 
 # ----------------------------------------------------------------------------
+# isimip4_input_files
+# ----------------------------------------------------------------------------
+# Every input file a run of main_isimip4 reads for the given crop (a
+# ggcmi_cropnames code) and runs (a subset of isimip4_runs): the crop's
+# NPKGRIDS and CROPGRIDS files, the anchor file every run reads, and each run's
+# time-series and template files. Paths are relative to the working directory
+# when the settings' paths are.
+# ----------------------------------------------------------------------------
+isimip4_input_files <- function(crop, runs) {
+  npk_name <- ggcmi_crop_to_inputcrop[[crop]]
+  c(file.path(isimip4_npkgrids_path, sprintf(isimip4_npkgrids_file_pattern, npk_name)),
+    file.path(isimip4_cropgrids_path, sprintf(isimip4_cropgrids_file_pattern, npk_name)),
+    file.path(isimip4_ts_roots[[isimip4_anchor$root]], isimip4_anchor$file),
+    unlist(lapply(runs, function(run) {
+      file.path(isimip4_ts_roots[[run$root]], c(vapply(run$inputs, function(x) x$file, ""),
+                                                vapply(run$outputs, function(x) x$template, "")))
+    })))
+}
+
+# ----------------------------------------------------------------------------
 # main_isimip4
 # ----------------------------------------------------------------------------
 # Process one crop for one run in isimip4_runs: build the NPKGRIDS base map,
@@ -169,7 +189,8 @@ write_isimip4_netcdf <- function(data, lon, lat, template_file, out_file, crop, 
 # <output>/isimip<root>/diagnostics/<method>/ (<root> is the run's root, "4a"
 # or "4b"). When both methods run, also write the relative-vs-lambda
 # comparison PDF, diagnostics/comparison_relative_lambda_<crop>_<run>.pdf.
-# Any missing input is an error.
+# Any missing input is an error, reported for all missing files at once before
+# anything is computed (see isimip4_input_files).
 # Returns (invisibly) list(<method> = scaled [lon, lat, t]).
 # ----------------------------------------------------------------------------
 main_isimip4 <- function(crop, run_name) {
@@ -178,6 +199,12 @@ main_isimip4 <- function(crop, run_name) {
   if (is.null(run)) {
     stop("Unknown run: ", run_name, " - must be one of: ",
          paste(names(isimip4_runs), collapse = ", "))
+  }
+  needed <- unique(isimip4_input_files(crop, isimip4_runs[run_name]))
+  missing <- needed[!file.exists(needed)]
+  if (length(missing) > 0) {
+    stop("main_isimip4: ", length(missing), " input file(s) missing:\n  ",
+         paste(missing, collapse = "\n  "))
   }
   print(paste("Processing crop:", crop, "run:", run_name))
   funcgroup <- isimip4_crop_to_funcgroup[[crop]]
