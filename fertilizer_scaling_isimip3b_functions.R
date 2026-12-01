@@ -2,7 +2,7 @@
 # Function definitions for fertilizer_scaling_isimip3b.R
 # ============================================================================
 # Function definitions only (no side effects), like
-# fertilizer_scaling_isimip4_functions.R, for the ISIMIP3b round: main() and
+# fertilizer_scaling_isimip4_functions.R, for the ISIMIP3b round: main_isimip3b() and
 # the three functions only it uses (compare_relative_lambda(),
 # aggregate_to_halfdegree() and read_timeseries_year_slice()). Needs
 # fertilizer_scaling_common_functions.R (the shared helpers) and
@@ -11,7 +11,7 @@
 # ============================================================================
 
 # ============================================================================
-# FUNCTION: main
+# FUNCTION: main_isimip3b
 # ============================================================================
 # Main processing workflow: load spatial patterns, load timeseries, scale,
 # write outputs, and generate diagnostics.
@@ -30,7 +30,7 @@
 #   - Applies each method in scaling_methods (production: lambda only)
 #   - Outputs NetCDF and diagnostic plots
 # ============================================================================
-main <- function(crop, scenario, iam = NULL, gcm = NULL) {
+main_isimip3b <- function(crop, scenario, iam = NULL, gcm = NULL) {
   
   print(paste("Processing crop:", crop, "scenario:", scenario))
   if (!is.null(iam)) print(paste("IAM:", iam, "GCM:", gcm))

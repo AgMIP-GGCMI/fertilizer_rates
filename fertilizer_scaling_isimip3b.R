@@ -104,7 +104,7 @@ if (!(crop %in% cropnames)) {
 }
 
 # Execute single requested job
-main(crop, scenario, iam, gcm)
+main_isimip3b(crop, scenario, iam, gcm)
 
 # ============================================================================
 # EXECUTION

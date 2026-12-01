@@ -16,7 +16,7 @@
 # via slow_bootstrap below instead, since they define globals the tests need.
 #
 # Both fast (tests/testthat) and slow (tests/testthat-slow) test files
-# are included. The slow PNG-regression tests exercise main() and the
+# are included. The slow PNG-regression tests exercise main_isimip3b() and the
 # downstream plotting/comparison functions end-to-end; they are required
 # for the reported coverage number to reflect actual coverage of those
 # I/O+plotting code paths.
@@ -49,14 +49,14 @@ tests_slow <- list.files("tests/testthat-slow", pattern = "^test-.*\\.R$", full.
 # comment), so we inject the bits the slow tests need into covr's env via
 # the test_files list:
 #   * fertilizer_scaling_isimip3b_settings.R sources the shared settings (library()
-#     loads) and defines the constants (crop_to_inputfile etc.) that main()
+#     loads) and defines the constants (crop_to_inputfile etc.) that main_isimip3b()
 #     reads at runtime.
 #   * fertilizer_scaling_isimip4_settings.R defines the isimip4_* constants
 #     the ISIMIP4 functions and tests read at runtime.
 #   * tools/diagnostics_png_harness.R defines render_diagnostics_to_png().
 #     The slow test file also sources it via source(...) (no local=TRUE),
 #     which would land it in globalenv — outside covr's env, breaking
-#     lookup of main(). Sourcing it here through covr's sys.source(envir =
+#     lookup of main_isimip3b(). Sourcing it here through covr's sys.source(envir =
 #     env) puts it in env first, where its later test-file source() can't
 #     dislodge it from env-rooted lookups.
 slow_bootstrap <- c(

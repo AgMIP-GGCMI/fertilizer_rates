@@ -65,7 +65,7 @@ R packages come from `renv.lock`, the single source of truth. The image contains
 
 Each round's script reads its inputs from, and writes its outputs to, directories defined in its settings file, each of which can be overridden by an environment variable.
 
-For ISIMIP3b, `main()` uses three directories defined in [fertilizer_scaling_isimip3b_settings.R](fertilizer_scaling_isimip3b_settings.R); when the variable is unset, the PIK cluster path is used.
+For ISIMIP3b, `main_isimip3b()` uses three directories defined in [fertilizer_scaling_isimip3b_settings.R](fertilizer_scaling_isimip3b_settings.R); when the variable is unset, the PIK cluster path is used.
 
 | Environment variable | Contents | Default (PIK cluster) |
 | --- | --- | --- |
@@ -155,7 +155,7 @@ data/
 
 ### Missing inputs
 
-In ISIMIP3b, most missing inputs are not errors. If the 5-arcmin file or the scenario's own time-series file is missing, `main()` prints `Input file does not exist: <path>` or `Time series file does not exist: <path>`, returns without writing anything, and the process still exits with status 0. The log's final `Completed processing for <crop>` line appears even then, so if a run produces no output, look for the `does not exist` line. (A future-scenario run whose histsoc time-series file is missing, or lacks the crop's variable, does stop with an error: `Time series file does not exist: <path>` or `Variable <funcgroup> not found in time series file: <path>`.)
+In ISIMIP3b, most missing inputs are not errors. If the 5-arcmin file or the scenario's own time-series file is missing, `main_isimip3b()` prints `Input file does not exist: <path>` or `Time series file does not exist: <path>`, returns without writing anything, and the process still exits with status 0. The log's final `Completed processing for <crop>` line appears even then, so if a run produces no output, look for the `does not exist` line. (A future-scenario run whose histsoc time-series file is missing, or lacks the crop's variable, does stop with an error: `Time series file does not exist: <path>` or `Variable <funcgroup> not found in time series file: <path>`.)
 
 In ISIMIP4, every missing input is an error. `main_isimip4()` checks every file the run reads (NPKGRIDS, CROPGRIDS, the ISIMIP4b histsoc anchor file, the run's time series and its templates) before computing anything, and stops with one error, `main_isimip4: N input file(s) missing:` followed by the list of paths, and the process exits with status 1. An unknown crop or run is an error too.
 
@@ -175,7 +175,7 @@ To skip the slow tests during rapid iteration:
 
 Only the PNG regression tests (`tests/testthat-slow/test-isimip3b_png_regression.R`, and `tests/testthat-slow/test-isimip4_png_regression.R`, described below) and the ISIMIP4 real-data checks (`tests/testthat-slow/test-isimip4_real_data.R`, described below) need real input data. Everything else — all of `tests/testthat/` plus `tests/testthat-slow/test-main_isimip3b_full_runs.R` — uses in-memory arrays or tiny synthetic NetCDFs written to temporary directories.
 
-The ISIMIP3b PNG regression tests run `main()` on real inputs, found through `FERT_BASE_PATH_5MIN` and `FERT_BASE_PATH_TIMESERIES` as described in [Input data and paths](#input-data-and-paths). (Their outputs go to a temporary directory whatever `FERT_OUTPUT_BASE_PATH` says.) With the `.Renviron` shown there, they need:
+The ISIMIP3b PNG regression tests run `main_isimip3b()` on real inputs, found through `FERT_BASE_PATH_5MIN` and `FERT_BASE_PATH_TIMESERIES` as described in [Input data and paths](#input-data-and-paths). (Their outputs go to a temporary directory whatever `FERT_OUTPUT_BASE_PATH` says.) With the `.Renviron` shown there, they need:
 
 - `data/inputs/Napprate_gadm_subnational/maizeNapprate_gadm_subnational.nc`
 - `data/inputs/isimip_files/histsoc/n-fertilizer-5crops_histsoc_annual_1850_2014.nc`
@@ -189,7 +189,7 @@ Rscript -e 'testthat::test_dir("tests/testthat-slow", filter = "isimip4_real_dat
 
 Run the test and coverage scripts from the repo root (`Rscript tests/testthat.R`, not `cd tests && Rscript testthat.R`); otherwise `.Renviron` isn't loaded and the tests look for inputs at the cluster paths.
 
-If the ISIMIP3b inputs can't be found, the suite does not say so directly. Look in the test output for the `Input file does not exist:` or `Time series file does not exist:` lines that `main()` prints (see [Missing inputs](#missing-inputs)). In that case the `mai histsoc` test is reported as **skipped ("empty test")**, because `main()` returns early and produces no PNGs to compare, and the `mai ssp126` test fails, either on a missing output file or with that same `does not exist` message as an error.
+If the ISIMIP3b inputs can't be found, the suite does not say so directly. Look in the test output for the `Input file does not exist:` or `Time series file does not exist:` lines that `main_isimip3b()` prints (see [Missing inputs](#missing-inputs)). In that case the `mai histsoc` test is reported as **skipped ("empty test")**, because `main_isimip3b()` returns early and produces no PNGs to compare, and the `mai ssp126` test fails, either on a missing output file or with that same `does not exist` message as an error.
 
 Missing ISIMIP4 inputs are different: in `test-isimip4_real_data.R`, the base-map test is reported as skipped with the reason "NPKGRIDS/CROPGRIDS not available" when the NPKGRIDS or CROPGRIDS files are missing, and the end-to-end test is skipped with "ISIMIP4 inputs not available" when those or any ISIMIP4a/4b time-series or template file are missing. The two tests in `test-isimip4_png_regression.R` are skipped with the same message when the NPKGRIDS, CROPGRIDS, or the run's time-series or template files are missing.
 
@@ -277,7 +277,7 @@ Generate a line-coverage report for `fertilizer_scaling_common_functions.R`, `fe
 
 This needs `covr`, which is locked in `renv.lock` and restored automatically with the other packages.
 
-The script instruments those three files with `covr` and runs both the fast and slow test suites against it. The slow PNG-regression tests are required to cover `main()`, `plot_diagnostics()`, and `compare_relative_lambda()` — they are exercised end-to-end rather than unit-tested — so the run takes about 2 minutes.
+The script instruments those three files with `covr` and runs both the fast and slow test suites against it. The slow PNG-regression tests are required to cover `main_isimip3b()`, `plot_diagnostics()`, and `compare_relative_lambda()` — they are exercised end-to-end rather than unit-tested — so the run takes about 2 minutes.
 
 It prints a per-file summary to the console and, when the optional rendering deps are available, also writes a per-line HTML report to `coverage.html` (gitignored). Open it in a browser to see exactly which expressions went uncovered. The HTML deps (`DT`, `htmltools`) are locked in `renv.lock`, so `renv::restore()` installs them. If they are missing from your library the HTML step is skipped; install them with:
 

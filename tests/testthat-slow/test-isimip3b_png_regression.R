@@ -63,7 +63,7 @@ expect_ssp126_mai_baselines <- function(tmp) {
       sprintf("n-fertilizer_mai_image_gfdl-esm4_ssp126_%s_annual_2015_2017.nc", method)
     )
     expect_true(file.exists(produced_path),
-                label = sprintf("main() produced %s output", method))
+                label = sprintf("main_isimip3b() produced %s output", method))
     obs <- read_first_3_years(produced_path, "fertl_mai")
     exp <- read_first_3_years(baseline_path, "fertl_mai")
     expect_equal(obs$data, exp$data, tolerance = 0,

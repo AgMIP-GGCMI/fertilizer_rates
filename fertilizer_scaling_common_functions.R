@@ -344,10 +344,10 @@ diagnose_extreme_values <- function(scaled_data, base_rate, base_timeseries,
 #   start_year: First year in time series
 #   end_year: Last year in time series
 #   method: Scaling method, "relative" or "lambda". Defaults to "relative",
-#           which is not the production method; main() always passes it
+#           which is not the production method; main_isimip3b() always passes it
 #           explicitly (each entry of scaling_methods; production: "lambda")
 #   base_timeseries: Optional [lon, lat] base-year slice used instead of
-#           timeseries[, , base_year] (main() passes the historical slice
+#           timeseries[, , base_year] (main_isimip3b() passes the historical slice
 #           for future scenarios, whose series starts in 2015)
 #   anchor_timeseries: Optional [lon, lat, t] series searched for the lambda
 #           delayed-anchor year y* instead of timeseries (ISIMIP4 passes the
@@ -644,7 +644,7 @@ check_relative_changes_applied <- function(scaled_data, timeseries, base_rate,
 #   start_year: First year in time series
 #   base_year: Reference year for scaling
 #   method: Scaling method, "relative" or "lambda". Defaults to "relative",
-#           which is not the production method; main() always passes it
+#           which is not the production method; main_isimip3b() always passes it
 #           explicitly
 #
 # Tests:
@@ -726,7 +726,7 @@ test_scaling <- function(scaled_data, timeseries, base_rate, start_year, base_ye
 #               plot_file is given
 #   method: Scaling method, used in the PDF file name and the
 #           original-pattern map title. Defaults to "relative", which is
-#           not the production method; main() always passes it explicitly
+#           not the production method; main_isimip3b() always passes it explicitly
 #   plot_file: Full path of the PDF to write. When NULL (default), the name is
 #              built inside output_dir from crop, scenario and method (plus iam
 #              and gcm for non-histsoc scenarios, when both are given)

@@ -6,7 +6,7 @@
 #   - an explicit plot_file being used as given.
 #
 # The fallback naming path is the `else` branch of the iam/gcm check that builds the `_annual_1850_2100_diagnostics.pdf` name; it fires when a non-histsoc scenario is passed
-# without iam/gcm. This branch is not reachable from main(), which
+# without iam/gcm. This branch is not reachable from main_isimip3b(), which
 # always supplies both iam and gcm for future scenarios.
 
 test_that("plot_diagnostics uses the no-iam/gcm fallback filename", {

@@ -57,7 +57,7 @@ tests_fast <- list.files("tests/testthat", pattern = "^test-.*\\.R$", full.names
 
 # Bootstrap: fertilizer_scaling_common_functions.R and
 # fertilizer_scaling_isimip3b_functions.R are loaded via test_files so
-# main(), plot_diagnostics(), and friends are reachable from fast
+# main_isimip3b(), plot_diagnostics(), and friends are reachable from fast
 # tests. Order matters — covr loads source_files first (instrumenting
 # them into env), then test_files. common_functions.R's inner source() of
 # fertilizer_scaling_plot_diagnostics_functions.R puts a plain copy in

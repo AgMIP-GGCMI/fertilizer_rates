@@ -31,7 +31,7 @@ Each ISIMIP4 file is a 720 × 360 × 3 slice with all attributes kept and a `his
     Rscript tools/regenerate_netcdf_baselines.R isimip3b
     Rscript tools/regenerate_netcdf_baselines.R isimip4
 
-- `isimip3b` runs `main("mai", "ssp126", "image", "gfdl-esm4")` with both methods and writes the two ISIMIP3b files, the first 3 steps (2015–2017) of each method's `ssp126soc-adapt/<method>/n-fertilizer_mai_image_gfdl-esm4_ssp126_<method>_annual_2015_2100.nc`.
+- `isimip3b` runs `main_isimip3b("mai", "ssp126", "image", "gfdl-esm4")` with both methods and writes the two ISIMIP3b files, the first 3 steps (2015–2017) of each method's `ssp126soc-adapt/<method>/n-fertilizer_mai_image_gfdl-esm4_ssp126_<method>_annual_2015_2100.nc`.
 - `isimip4` runs `main_isimip4()` for maize on `4b-histsoc` and `4b-ssp1vlsoc-noadapt` with both methods and writes the four ISIMIP4 files: the last 3 steps (2019–2021) of the histsoc series and the first 3 (2022–2024) of the ssp1vl series, for each method. It needs about 3 GB of memory.
 - `--out-dir <dir>` writes the files to `<dir>` instead of this directory.
 

@@ -1,8 +1,8 @@
 # tests/testthat/test-main_isimip3b_defensive_returns.R
 #
-# Covers main()'s handling of missing inputs.
+# Covers main_isimip3b()'s handling of missing inputs.
 #
-# Early returns (main() prints the message and returns NULL):
+# Early returns (main_isimip3b() prints the message and returns NULL):
 #   - 5-arcmin input file missing        -> "Input file does not exist"
 #   - histsoc TS file missing, histsoc run
 #                                        -> "Time series file does not exist"
@@ -14,9 +14,9 @@
 #   - funcgroup variable missing from the histsoc TS file
 #                                        -> "Variable <funcgroup> not found in time series file: <path>"
 #
-# Each test points main()'s base paths at fresh tempdirs. Early-return tests
-# capture main()'s printed output and grep it for the message; error tests
-# wrap main() in expect_error() and match the condition message.
+# Each test points main_isimip3b()'s base paths at fresh tempdirs. Early-return tests
+# capture main_isimip3b()'s printed output and grep it for the message; error tests
+# wrap main_isimip3b() in expect_error() and match the condition message.
 
 setup_paths <- function(envir = parent.frame()) {
   spatial <- withr::local_tempdir(.local_envir = envir)
@@ -39,15 +39,15 @@ setup_paths <- function(envir = parent.frame()) {
   list(spatial = spatial, ts = ts, out = out)
 }
 
-test_that("main returns when 5-min spatial input file is missing", {
+test_that("main_isimip3b returns when 5-min spatial input file is missing", {
   p <- setup_paths()
-  out <- capture.output(main("mai", "histsoc"))
+  out <- capture.output(main_isimip3b("mai", "histsoc"))
   expect_true(any(grepl("Input file does not exist", out)))
 })
 
-test_that("main errors when historical TS file is missing for a future scenario", {
+test_that("main_isimip3b errors when historical TS file is missing for a future scenario", {
   p <- setup_paths()
-  # Provide the spatial input so main gets past the 5-arcmin input check.
+  # Provide the spatial input so main_isimip3b gets past the 5-arcmin input check.
   make_5min_spatial_nc(
     file.path(p$spatial, "maizeNapprate_gadm_subnational.nc"),
     input_crop = "maize",
@@ -55,12 +55,12 @@ test_that("main errors when historical TS file is missing for a future scenario"
     lat = seq(-89.75, by = 0.5, length.out = 3)
   )
   expect_error(
-    capture.output(main("mai", "ssp126", iam = "image", gcm = "gfdl-esm4")),
+    capture.output(main_isimip3b("mai", "ssp126", iam = "image", gcm = "gfdl-esm4")),
     "Time series file does not exist: .*/histsoc/n-fertilizer-5crops_histsoc_annual_1850_2014\\.nc"
   )
 })
 
-test_that("main errors when funcgroup variable is not in the historical TS file", {
+test_that("main_isimip3b errors when funcgroup variable is not in the historical TS file", {
   p <- setup_paths()
   make_5min_spatial_nc(
     file.path(p$spatial, "maizeNapprate_gadm_subnational.nc"),
@@ -78,13 +78,13 @@ test_that("main errors when funcgroup variable is not in the historical TS file"
     nyears = 165, start_year = 1850
   )
   expect_error(
-    capture.output(main("mai", "ssp126", iam = "image", gcm = "gfdl-esm4")),
+    capture.output(main_isimip3b("mai", "ssp126", iam = "image", gcm = "gfdl-esm4")),
     "Variable fertl_c4ann not found in time series file",
     fixed = TRUE
   )
 })
 
-test_that("main returns when histsoc TS file is missing", {
+test_that("main_isimip3b returns when histsoc TS file is missing", {
   p <- setup_paths()
   make_5min_spatial_nc(
     file.path(p$spatial, "maizeNapprate_gadm_subnational.nc"),
@@ -92,11 +92,11 @@ test_that("main returns when histsoc TS file is missing", {
     lon = seq(-179.75, by = 0.5, length.out = 4),
     lat = seq(-89.75, by = 0.5, length.out = 3)
   )
-  out <- capture.output(main("mai", "histsoc"))
+  out <- capture.output(main_isimip3b("mai", "histsoc"))
   expect_true(any(grepl("Time series file does not exist", out)))
 })
 
-test_that("main returns when neither funcgroup nor alt_name found in TS file", {
+test_that("main_isimip3b returns when neither funcgroup nor alt_name found in TS file", {
   p <- setup_paths()
   make_5min_spatial_nc(
     file.path(p$spatial, "maizeNapprate_gadm_subnational.nc"),
@@ -113,6 +113,6 @@ test_that("main returns when neither funcgroup nor alt_name found in TS file", {
     lat = seq(-89.75, by = 0.5, length.out = 3),
     nyears = 165, start_year = 1850
   )
-  out <- capture.output(main("mai", "histsoc"))
+  out <- capture.output(main_isimip3b("mai", "histsoc"))
   expect_true(any(grepl("ERROR: Neither.*nor.*found in file", out)))
 })
