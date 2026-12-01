@@ -206,11 +206,11 @@ Byte-identical PNG output is expected only inside this repo's devcontainer (`roc
 
 ### Checking NetCDF outputs bit-for-bit
 
-This procedure covers ISIMIP3b. Run from the repo root with the inputs from [Test input data](#test-input-data) in place. Capture outputs with `rm -rf data/outputs-new && Rscript tools/render_isimip3b_diagnostics_png.R --both-methods data/outputs-new/histsoc mai histsoc && Rscript tools/render_isimip3b_diagnostics_png.R --both-methods data/outputs-new/ssp126 mai ssp126 image gfdl-esm4`; each capture writes its NetCDFs under `<dir>/nc-outputs/`.
+This procedure covers ISIMIP3b. Run from the repo root with the inputs from [Test input data](#test-input-data) in place. Capture outputs with `rm -rf data/outputs-isimip3b-new && Rscript tools/render_isimip3b_diagnostics_png.R --both-methods data/outputs-isimip3b-new/histsoc mai histsoc && Rscript tools/render_isimip3b_diagnostics_png.R --both-methods data/outputs-isimip3b-new/ssp126 mai ssp126 image gfdl-esm4`; each capture writes its NetCDFs under `<dir>/nc-outputs/`.
 
-Do the reference capture once, before making changes, using `data/outputs-ref` in place of `data/outputs-new`; re-running the capture command against `data/outputs-ref` would delete the reference because of the `rm -rf`.
+Do the reference capture once, before making changes, using `data/outputs-isimip3b-ref` in place of `data/outputs-isimip3b-new`; re-running the capture command against `data/outputs-isimip3b-ref` would delete the reference because of the `rm -rf`.
 
-Compare them with `Rscript tools/compare_netcdf_outputs.R data/outputs-ref data/outputs-new`, which prints one `<STATUS> <path> <ref_bytes> -> <new_bytes> bytes <detail>` line per `.nc` file (sizes are informational) and exits with status 1 if any file is not `OK` or if no `.nc` files are found in either directory.
+Compare them with `Rscript tools/compare_netcdf_outputs.R data/outputs-isimip3b-ref data/outputs-isimip3b-new`, which prints one `<STATUS> <path> <ref_bytes> -> <new_bytes> bytes <detail>` line per `.nc` file (sizes are informational) and exits with status 1 if any file is not `OK` or if no `.nc` files are found in either directory.
 
 Bit-for-bit means identical dimension names, lengths, units and coordinate values; identical variable data (including the NA pattern), all variable attributes, missval and precision; and identical global attributes except `creation_date`. Compression level and file size are not compared.
 
