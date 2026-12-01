@@ -2,7 +2,7 @@
 # Function definitions for fertilizer_scaling_isimip4.R
 # ============================================================================
 # Function definitions only (no side effects), like
-# fertilizer_scaling_functions.R, which must be sourced first: these
+# fertilizer_scaling_common_functions.R, which must be sourced first: these
 # functions use its grid helpers, timeseries_slice(), read_timeseries_files(),
 # write_fertilizer_netcdf(), scale_with_timeseries(), test_scaling(),
 # plot_diagnostics() and compare_relative_lambda_files(). Reads only

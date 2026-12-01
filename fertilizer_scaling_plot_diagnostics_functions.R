@@ -1,8 +1,8 @@
 # ============================================================================
 # Plot-diagnostics helpers extracted from plot_diagnostics()
 # ============================================================================
-# Sourced by fertilizer_scaling_functions.R. All functions assume that
-# plot_diagnostics (in fertilizer_scaling_functions.R) has already opened
+# Sourced by fertilizer_scaling_common_functions.R. All functions assume that
+# plot_diagnostics (in fertilizer_scaling_common_functions.R) has already opened
 # the appropriate graphics device and set up par().
 # ============================================================================
 

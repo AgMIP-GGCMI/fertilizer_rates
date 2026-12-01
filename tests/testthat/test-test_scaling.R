@@ -1,4 +1,4 @@
-# Tests for test_scaling() in fertilizer_scaling_functions.R.
+# Tests for test_scaling() in fertilizer_scaling_common_functions.R.
 #
 # These tests lock down the end-to-end behavior of test_scaling() across the
 # modularization refactor and verify wiring to the extracted check_* helpers.

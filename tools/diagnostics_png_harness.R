@@ -12,9 +12,9 @@
 # render_diagnostics_to_png() uses it to invoke main() directly, and
 # render_isimip4_diagnostics_to_png() to invoke main_isimip4(). Callers must
 # have already sourced the settings and functions files of the round they
-# render (fertilizer_scaling_isimip3b_settings.R, fertilizer_scaling_functions.R and
+# render (fertilizer_scaling_isimip3b_settings.R, fertilizer_scaling_common_functions.R and
 # fertilizer_scaling_isimip3b_functions.R, or fertilizer_scaling_isimip4_settings.R,
-# fertilizer_scaling_functions.R and fertilizer_scaling_isimip4_functions.R) into globalenv() (testthat setup.R
+# fertilizer_scaling_common_functions.R and fertilizer_scaling_isimip4_functions.R) into globalenv() (testthat setup.R
 # does both rounds; run_diagnostics_png_cli() does the files of the round it captures, for the
 # tools/render_isimip3b_diagnostics_png.R and tools/render_isimip4_diagnostics_png.R wrappers).
 #
@@ -35,7 +35,7 @@
 with_pdf_png_shadow <- function(png_output_dir, code) {
   # The pdf shadow must live in globalenv() because plot_diagnostics's
   # unqualified `pdf(...)` call is looked up via its definition environment
-  # (globalenv, since fertilizer_scaling_functions.R is sourced there). A
+  # (globalenv, since fertilizer_scaling_common_functions.R is sourced there). A
   # `local({...})` wrapper would be invisible to the lookup. The shadow is
   # a closure over png_output_dir; the assignment into globalenv is
   # load-bearing, but the closure itself captures from this function's frame.

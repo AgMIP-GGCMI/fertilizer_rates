@@ -1,4 +1,4 @@
-# Tests for write_fertilizer_netcdf() in fertilizer_scaling_functions.R:
+# Tests for write_fertilizer_netcdf() in fertilizer_scaling_common_functions.R:
 # the chunking and compression choices of the output variable, the global
 # attributes, and that the caller's array is left unmodified.
 

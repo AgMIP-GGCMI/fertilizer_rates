@@ -126,7 +126,7 @@ if (round == "isimip3b") {
   source("fertilizer_scaling_isimip3b_settings.R")
   scaling_methods <- methods
   output_base_path <- out_base
-  source("fertilizer_scaling_functions.R")
+  source("fertilizer_scaling_common_functions.R")
   source("fertilizer_scaling_isimip3b_functions.R")
   main("mai", "ssp126", "image", "gfdl-esm4")
   for (m in methods) {
@@ -140,7 +140,7 @@ if (round == "isimip3b") {
   source("fertilizer_scaling_isimip4_settings.R")
   isimip4_scaling_methods <- methods
   isimip4_output_base_path <- out_base
-  source("fertilizer_scaling_functions.R")
+  source("fertilizer_scaling_common_functions.R")
   source("fertilizer_scaling_isimip4_functions.R")
   for (run in c("4b-histsoc", "4b-ssp1vlsoc-noadapt")) {
     main_isimip4("mai", run)

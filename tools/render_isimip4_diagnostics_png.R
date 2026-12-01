@@ -22,7 +22,7 @@ run_diagnostics_png_cli(
   min_args = 3,
   max_args = 3,
   settings_file = "fertilizer_scaling_isimip4_settings.R",
-  functions_files = c("fertilizer_scaling_functions.R", "fertilizer_scaling_isimip4_functions.R"),
+  functions_files = c("fertilizer_scaling_common_functions.R", "fertilizer_scaling_isimip4_functions.R"),
   methods_var = "isimip4_scaling_methods",
   render = function(args) {
     render_isimip4_diagnostics_to_png(

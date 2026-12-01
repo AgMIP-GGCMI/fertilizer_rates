@@ -1,4 +1,4 @@
-# Tests for diagnose_extreme_values() in fertilizer_scaling_functions.R.
+# Tests for diagnose_extreme_values() in fertilizer_scaling_common_functions.R.
 
 make_scaled_fixture <- function(max_val) {
   scaled_data <- array(10, dim = c(2, 2, 3))

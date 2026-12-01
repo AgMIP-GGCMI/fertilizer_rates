@@ -1,4 +1,4 @@
-# Tests for compute_lambda() in fertilizer_scaling_functions.R.
+# Tests for compute_lambda() in fertilizer_scaling_common_functions.R.
 
 test_that("shape matches base_rate", {
   base_rate <- matrix(c(10, 20, 30, 40), nrow = 2, ncol = 2)

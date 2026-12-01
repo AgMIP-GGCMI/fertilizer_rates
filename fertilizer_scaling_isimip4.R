@@ -14,7 +14,7 @@
 # ============================================================================
 
 source("fertilizer_scaling_isimip4_settings.R")
-source("fertilizer_scaling_functions.R")
+source("fertilizer_scaling_common_functions.R")
 source("fertilizer_scaling_isimip4_functions.R")
 
 args <- commandArgs(trailingOnly = TRUE)

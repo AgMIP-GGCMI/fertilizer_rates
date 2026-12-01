@@ -10,7 +10,7 @@ source(
   chdir = TRUE
 )
 source(
-  testthat::test_path("..", "..", "fertilizer_scaling_functions.R"),
+  testthat::test_path("..", "..", "fertilizer_scaling_common_functions.R"),
   chdir = TRUE
 )
 source(

@@ -271,7 +271,7 @@ Rscript tools/compare_netcdf_outputs.R data/outputs-isimip4-ref data/outputs-isi
 
 ## Coverage
 
-Generate a line-coverage report for `fertilizer_scaling_functions.R`, `fertilizer_scaling_isimip3b_functions.R` and `fertilizer_scaling_isimip4_functions.R`:
+Generate a line-coverage report for `fertilizer_scaling_common_functions.R`, `fertilizer_scaling_isimip3b_functions.R` and `fertilizer_scaling_isimip4_functions.R`:
 
     Rscript tests/coverage.R
 

@@ -5,7 +5,7 @@
 # fertilizer_scaling_isimip4_functions.R, for the ISIMIP3b round: main() and
 # the three functions only it uses (compare_relative_lambda(),
 # aggregate_to_halfdegree() and read_timeseries_year_slice()). Needs
-# fertilizer_scaling_functions.R (the shared helpers) and
+# fertilizer_scaling_common_functions.R (the shared helpers) and
 # fertilizer_scaling_isimip3b_settings.R (the settings globals they read)
 # sourced first.
 # ============================================================================

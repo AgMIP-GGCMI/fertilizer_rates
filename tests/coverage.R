@@ -1,4 +1,4 @@
-# Compute test coverage of fertilizer_scaling_functions.R,
+# Compute test coverage of fertilizer_scaling_common_functions.R,
 # fertilizer_scaling_isimip3b_functions.R and
 # fertilizer_scaling_isimip4_functions.R using covr.
 #
@@ -28,7 +28,7 @@ if (!requireNamespace("covr", quietly = TRUE)) {
 }
 
 src_files <- c(
-  "fertilizer_scaling_functions.R",
+  "fertilizer_scaling_common_functions.R",
   "fertilizer_scaling_isimip3b_functions.R",
   "fertilizer_scaling_isimip4_functions.R"
 )

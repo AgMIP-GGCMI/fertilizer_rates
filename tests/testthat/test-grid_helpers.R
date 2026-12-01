@@ -1,4 +1,4 @@
-# Tests for the grid helpers in fertilizer_scaling_functions.R:
+# Tests for the grid helpers in fertilizer_scaling_common_functions.R:
 # block_columns(), block_centres(), lat_to_ascending(), stop_unless_ascending().
 
 test_that("block_columns puts each factor x factor block in one column", {
