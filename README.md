@@ -126,7 +126,7 @@ The job body (module load, task checks, `RENV_CONFIG_AUTOLOADER_ENABLED=FALSE`, 
 
 `fertilizer_scaling_isimip4.R`, configured by [fertilizer_scaling_isimip4_settings.R](fertilizer_scaling_isimip4_settings.R).
 
-The spatial baseline is the NPKGRIDS v1.08 N application rate (`Nrate`, per hectare harvested) for 2020 at 0.05°, aggregated to 0.5° as the mean of each cell's 10 × 10 sub-cells weighted by their CROPGRIDS v1.08 harvested area (`harvarea`), which conserves the applied N mass. A 0.5° cell with no harvested area takes the unweighted mean of its valid sub-cell rates instead (0 with today's NPKGRIDS, which is 0 wherever the crop isn't grown and -1 off land), and a cell with no valid sub-cell rate is NA. The inputs are `NPKGRIDSv1.08_<input>.nc` and `CROPGRIDSv1.08_<input>.nc`, where `<input>` is the crop's name in `ggcmi_crop_to_inputcrop` in `fertilizer_scaling_common_settings.R` (e.g. `maize` for `mai`).
+The spatial baseline is the NPKGRIDS v1.08 N application rate (`Nrate`, per hectare harvested) for 2020 at 0.05°, aggregated to 0.5° as the mean of each cell's 10 × 10 sub-cells weighted by their CROPGRIDS v1.08 harvested area (`harvarea`), which conserves the applied N mass. A 0.5° cell with no harvested area takes the unweighted mean of its valid sub-cell rates instead, and a cell with no valid sub-cell rate is NA. The inputs are `NPKGRIDSv1.08_<input>.nc` and `CROPGRIDSv1.08_<input>.nc`, where `<input>` is the crop's name in `ggcmi_crop_to_inputcrop` in `fertilizer_scaling_common_settings.R` (e.g. `maize` for `mai`).
 
 The time series is the ISIMIP4 5-crop-type series (`n-fertilizer-5crops_*_30arcmin_*.nc`, variable `<type>_fertl`, e.g. `c4ann_fertl` for `mai`) from the ISIMIP4a or ISIMIP4b input tree, depending on the run. The scaling is as described under [Scaling](#scaling), with base year 2020 and one set of per-cell parameters, from the ISIMIP4b histsoc file, for all runs.
 
@@ -195,7 +195,7 @@ The `/TODO/...` values are placeholders for the cluster paths. The job runs `Rsc
 
 The ISIMIP4 inputs are not gap-filled yet. Christoph's gap-filling will fill both: NPKGRIDS rates where CROPGRIDS has no harvested area, and ISIMIP's 5-crop-type series where they are NA. Until the filled files replace the current ones:
 
-- A 0.5° cell with no harvested area takes the unweighted mean of its sub-cells' rates, which is 0 with today's NPKGRIDS, so lambda gives it ISIMIP's raw series and relative leaves it NA.
+- A 0.5° cell with no harvested area takes the unweighted mean of its sub-cells' rates; where that mean is 0, lambda gives it ISIMIP's raw series and relative leaves it NA.
 - Output is NA wherever ISIMIP's crop-type series is NA, which is most land without that crop type in LUH3. For maize in 2020 that is 30,853 of the 67,531 0.5° cells with NPKGRIDS land, 2,680 of them with maize in CROPGRIDS.
 - A few coastal cells with an ISIMIP value but no NPKGRIDS land stay NA (maize: 90).
 
