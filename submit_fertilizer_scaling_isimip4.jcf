@@ -31,7 +31,11 @@ crops=(swh wwh mai ri1 ri2 soy mil sor pea sgb cas rap sun nut sgc)
 runs=(4a-histsoc 4b-histsoc 4b-ssp1vlsoc-noadapt 4b-ssp3hsoc-noadapt)  # must list the same names as isimip4_runs in fertilizer_scaling_isimip4_settings.R
 
 declare -a TASKS
-for crop in "${crops[@]}"; do for run in "${runs[@]}"; do TASKS+=("$crop $run"); done; done
+for crop in "${crops[@]}"; do
+  for run in "${runs[@]}"; do
+    TASKS+=("$crop $run")
+  done
+done
 
 ENTRY_SCRIPT=fertilizer_scaling_isimip4.R
 EXPECTED_TASKS=60
