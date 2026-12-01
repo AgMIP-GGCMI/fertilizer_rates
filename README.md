@@ -154,7 +154,7 @@ Rscript fertilizer_scaling_isimip4.R mai 4b-histsoc
 
 Every run also reads the crop's NPKGRIDS and CROPGRIDS files and the ISIMIP4b histsoc file (for timeseries[2020] and the anchor series). Each output mirrors one ISIMIP input file, its template: same directory, years and time axis. A `<year>soc` output (fixed socioeconomic conditions) repeats the run's scaled slice for that year (1901, 2021 or 1850) over every year of its template, which is read for its time axis only. The exact file names are in `isimip4_runs`.
 
-With no arguments (or any count other than two), the script stops with an error that shows the usage and the run names, so the process exits with status 1. A mistyped crop or run stops with an error before anything is read, and any missing input file stops the run, before anything is computed, with one error listing every missing file (`main_isimip4: N input file(s) missing:`). All of these exit with status 1, whereas the ISIMIP3b script exits with status 0 after a mistyped scenario or most missing inputs.
+Unlike the ISIMIP3b script, which exits with status 0 after most bad arguments or missing inputs, the ISIMIP4 script stops with an error (exit status 1) on any bad argument or missing input, before anything is written.
 
 ### ISIMIP4 outputs
 
