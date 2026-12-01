@@ -166,7 +166,7 @@ To skip the slow tests during rapid iteration:
 
 ### Test input data
 
-Only the PNG regression tests (`tests/testthat-slow/test-plot_diagnostics_regression.R`, and `tests/testthat-slow/test-isimip4_png_regression.R`, described below) and the ISIMIP4 real-data checks (`tests/testthat-slow/test-isimip4_real_data.R`, described below) need real input data. Everything else — all of `tests/testthat/` plus `tests/testthat-slow/test-main_full_runs.R` — uses in-memory arrays or tiny synthetic NetCDFs written to temporary directories.
+Only the PNG regression tests (`tests/testthat-slow/test-isimip3b_png_regression.R`, and `tests/testthat-slow/test-isimip4_png_regression.R`, described below) and the ISIMIP4 real-data checks (`tests/testthat-slow/test-isimip4_real_data.R`, described below) need real input data. Everything else — all of `tests/testthat/` plus `tests/testthat-slow/test-main_full_runs.R` — uses in-memory arrays or tiny synthetic NetCDFs written to temporary directories.
 
 The ISIMIP3b PNG regression tests run `main()` on real inputs, found through `FERT_BASE_PATH_5MIN` and `FERT_BASE_PATH_TIMESERIES` as described in [Input data and paths](#input-data-and-paths). (Their outputs go to a temporary directory whatever `FERT_OUTPUT_BASE_PATH` says.) With the `.Renviron` shown there, they need:
 
@@ -186,15 +186,15 @@ Even with all the inputs present, the slow suite reports 4 expected "empty test"
 
 ### When a PNG snapshot fails
 
-testthat writes the mismatched render to `tests/testthat-slow/_snaps/plot_diagnostics_regression/<name>.new.png` alongside the baseline. To review in R, from the repo root:
+testthat writes the mismatched render to `tests/testthat-slow/_snaps/isimip3b_png_regression/<name>.new.png` alongside the baseline. To review in R, from the repo root:
 
-    > testthat::snapshot_review("plot_diagnostics_regression/", "tests/testthat-slow")
+    > testthat::snapshot_review("isimip3b_png_regression/", "tests/testthat-slow")
 
 If the change is intentional, accept the new baseline:
 
-    Rscript tools/accept_diagnostics_baseline.R plot_diagnostics_regression
+    Rscript tools/accept_diagnostics_baseline.R isimip3b_png_regression
 
-The ISIMIP4 snapshots (`tests/testthat-slow/test-isimip4_png_regression.R`) work the same way with `isimip4_png_regression` in place of `plot_diagnostics_regression` in both commands.
+The ISIMIP4 snapshots (`tests/testthat-slow/test-isimip4_png_regression.R`) work the same way with `isimip4_png_regression` in place of `isimip3b_png_regression` in both commands.
 
 Then commit the updated snapshot files alongside the code change that produced them.
 

@@ -1,5 +1,5 @@
 # PNG and NetCDF regression tests for the ISIMIP4 pipeline, following
-# test-plot_diagnostics_regression.R: each test renders a maize run through
+# test-isimip3b_png_regression.R: each test renders a maize run through
 # the harness with both scaling methods enabled (so the relative method and
 # the comparison PDF are covered), snapshots every produced PNG (testthat
 # compares byte-for-byte and writes a .new.png next to any mismatch), and
@@ -8,7 +8,7 @@
 # Skips unless the ISIMIP4 inputs exist.
 
 # expect_snapshot_file() requires testthat edition 3 (see
-# test-plot_diagnostics_regression.R).
+# test-isimip3b_png_regression.R).
 testthat::local_edition(3)
 
 source(
@@ -17,7 +17,7 @@ source(
 )
 
 # The "..", "testthat-slow" trick resolves under both test_dir and covr (see
-# test-plot_diagnostics_regression.R).
+# test-isimip3b_png_regression.R).
 baseline_dir <- testthat::test_path("..", "testthat-slow", "baselines")
 
 render_isimip4_run <- function(crop, run_name) {

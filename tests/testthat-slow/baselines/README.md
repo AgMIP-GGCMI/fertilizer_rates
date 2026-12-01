@@ -1,6 +1,6 @@
 # NetCDF regression baselines
 
-Reference NetCDF outputs that `tests/testthat-slow/test-plot_diagnostics_regression.R` (its ssp126 block, ISIMIP3b) and `tests/testthat-slow/test-isimip4_png_regression.R` (ISIMIP4) compare against on every run, to catch unintended drift in the scripts' numeric output.
+Reference NetCDF outputs that `tests/testthat-slow/test-isimip3b_png_regression.R` (its ssp126 block, ISIMIP3b) and `tests/testthat-slow/test-isimip4_png_regression.R` (ISIMIP4) compare against on every run, to catch unintended drift in the scripts' numeric output.
 
 ## Contents
 
@@ -37,11 +37,11 @@ Each ISIMIP4 file is a 720 × 360 × 3 slice with all attributes kept and a `his
 
 The script sets both scaling methods after sourcing the settings, which enable only `lambda`, so a relative-method file is never a stale leftover; don't produce the full outputs with `Rscript fertilizer_scaling_isimip3b.R` or `fertilizer_scaling_isimip4.R` for this. The full outputs go to a temporary directory that is removed afterwards, rather than to `FERT_OUTPUT_BASE_PATH` or `FERT4_OUTPUT_BASE_PATH` (which the `.Renviron` described in [Input data and paths](../../../DEVELOPMENT.md#input-data-and-paths) points at `data/outputs/`), so regenerating leaves your local outputs untouched. Every variable, dimension (including the time calendar) and global attribute of the source is kept, and a `history` attribute records the slice.
 
-Commit the regenerated files together with a message explaining what changed in the script. Accept the changed PNG snapshots in the same commit: `Rscript tools/accept_diagnostics_baseline.R plot_diagnostics_regression` for ISIMIP3b, `Rscript tools/accept_diagnostics_baseline.R isimip4_png_regression` for ISIMIP4.
+Commit the regenerated files together with a message explaining what changed in the script. Accept the changed PNG snapshots in the same commit: `Rscript tools/accept_diagnostics_baseline.R isimip3b_png_regression` for ISIMIP3b, `Rscript tools/accept_diagnostics_baseline.R isimip4_png_regression` for ISIMIP4.
 
 ## When the comparison test fails
 
 A failure means the script's 3-year slice of output drifted from the committed baseline. Decide whether the change is intentional:
 
 - **Intentional** (e.g. you changed the scaling formula): regenerate the baselines (see above) and commit alongside the script change.
-- **Unintentional**: bisect to find the regression. The PNG snapshot tests in `_snaps/plot_diagnostics_regression/` (ISIMIP3b) and `_snaps/isimip4_png_regression/` (ISIMIP4) likely also flag the change and can help localize it.
+- **Unintentional**: bisect to find the regression. The PNG snapshot tests in `_snaps/isimip3b_png_regression/` (ISIMIP3b) and `_snaps/isimip4_png_regression/` (ISIMIP4) likely also flag the change and can help localize it.
