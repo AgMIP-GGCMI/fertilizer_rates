@@ -19,7 +19,7 @@ The rounds differ in their inputs, base year and runs:
 | Time series | ISIMIP3b `n-fertilizer-5crops` files (variables `fertl_c3ann` etc. in the histsoc file, `c3ann_fertl` etc. in the future files) | ISIMIP4a or ISIMIP4b `n-fertilizer-5crops` 30arcmin files (variables `c3ann_fertl` etc.) |
 | Base year | 2000 | 2020 |
 | Runs | `histsoc` (1850–2014) and futures, each SSP × IAM × GCM combination (2015–2100) | `4a-histsoc` (1850–2025), `4b-histsoc` (1850–2021), `4b-ssp1vlsoc-noadapt` and `4b-ssp3hsoc-noadapt` (2022–2100) |
-| Production sweep (SLURM) | `submit_fertilizer_scaling_full.jcf`, 465 tasks | `submit_fertilizer_scaling_isimip4.jcf`, 60 tasks |
+| Production sweep (SLURM) | `submit_fertilizer_scaling_isimip3b.jcf`, 465 tasks | `submit_fertilizer_scaling_isimip4.jcf`, 60 tasks |
 
 Each entry script sources its round's settings file and `fertilizer_scaling_functions.R` (scaling, I/O and diagnostics shared by both rounds); the ISIMIP4 script also sources `fertilizer_scaling_isimip4_functions.R`. Both settings files source [fertilizer_scaling_common_settings.R](fertilizer_scaling_common_settings.R), which loads the libraries and defines the crop list and the crop-to-input-file and crop-to-functional-type maps for both rounds. A round's paths, scaling methods and runs are set in its own settings file.
 
@@ -112,10 +112,10 @@ When both methods are enabled, a comparison PDF is also written to the scenario 
 
 ### Full production sweep (PIK cluster)
 
-`submit_fertilizer_scaling_full.jcf` is a SLURM array job that runs all 465 combinations (15 crops × [1 histsoc + 3 SSPs × 2 IAMs × 5 GCMs]):
+`submit_fertilizer_scaling_isimip3b.jcf` is a SLURM array job that runs all 465 combinations (15 crops × [1 histsoc + 3 SSPs × 2 IAMs × 5 GCMs]):
 
 ```bash
-sbatch submit_fertilizer_scaling_full.jcf
+sbatch submit_fertilizer_scaling_isimip3b.jcf
 ```
 
 The job body (module load, task checks, `RENV_CONFIG_AUTOLOADER_ENABLED=FALSE`, the `Rscript --vanilla` call) lives in `slurm_run_task.sh`, which the `.jcf` sources from `SCRIPT_DIR`; it must sit there next to the `.jcf` on the cluster, or the job exits with status 4. The job changes into a hard-coded `SCRIPT_DIR`, writes logs to `logs/` under the default output path (the `--output`, `--error`, and `mkdir -p` lines), and charges the `macmit` account. It runs `Rscript --vanilla`, which ignores `.Renviron`, so outputs go to the default production output path unless you export the `FERT_*` variables in your shell before running `sbatch`. Edit these before submitting from another checkout or account, and if you change the log location, create that directory before running `sbatch` (SLURM won't create it).

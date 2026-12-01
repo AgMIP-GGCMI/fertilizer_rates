@@ -116,7 +116,7 @@ main(crop, scenario, iam, gcm)
 # (iam and gcm are required for future scenarios.)
 #
 # Production (all crops x all scenarios, PIK cluster):
-#   sbatch submit_fertilizer_scaling_full.jcf
+#   sbatch submit_fertilizer_scaling_isimip3b.jcf
 #
 # Argument values, output paths, and file names: see the "Usage" section of
 # README.md.
