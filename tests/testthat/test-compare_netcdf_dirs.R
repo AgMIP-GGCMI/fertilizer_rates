@@ -133,3 +133,20 @@ test_that("a differing coordinate variable long_name is DIFF", {
   expect_equal(res$status, "DIFF")
   expect_match(res$detail, "dimension lon attribute long_name differs")
 })
+
+test_that("files whose dimension has no coordinate variable compare as OK", {
+  d <- setup_dirs()
+  write_no_dimvar_nc <- function(path) {
+    dir.create(dirname(path), showWarnings = FALSE, recursive = TRUE)
+    idx <- ncdf4::ncdim_def("idx", "", 1:3, create_dimvar = FALSE)
+    var <- ncdf4::ncvar_def("v", "kg", list(idx), missval = 1e20, prec = "float")
+    nc <- ncdf4::nc_create(path, var)
+    on.exit(ncdf4::nc_close(nc))
+    ncdf4::ncvar_put(nc, var, c(1, 2, 3))
+  }
+  write_no_dimvar_nc(file.path(d$ref, "a.nc"))
+  write_no_dimvar_nc(file.path(d$new, "a.nc"))
+  # ncdf4 prints a warning (without failing) when asked for a dimension without a dimvar.
+  expect_silent(res <- compare_netcdf_dirs(d$ref, d$new))
+  expect_equal(res$status, "OK")
+})
