@@ -198,7 +198,9 @@ The ISIMIP4 snapshots (`tests/testthat-slow/test-isimip4_png_regression.R`) work
 
 Then commit the updated snapshot files alongside the code change that produced them.
 
-To render the same ISIMIP3b diagnostics PNGs by hand, run `Rscript tools/render_isimip3b_diagnostics_png.R --both-methods <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]`; the flag sets `scaling_methods` to `c("relative", "lambda")`, the regression test's method set, whereas the default uses only the methods in `fertilizer_scaling_settings.R` (lambda in production). The command covers ISIMIP3b only. The ISIMIP4 test renders through `render_isimip4_diagnostics_to_png(<png_output_dir>, <crop>, <run>)` in `tools/diagnostics_png_harness.R`, after setting `isimip4_scaling_methods` to `c("relative", "lambda")`; it has no command-line wrapper.
+To render the same ISIMIP3b diagnostics PNGs by hand, run `Rscript tools/render_isimip3b_diagnostics_png.R --both-methods <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]`; the flag sets `scaling_methods` to `c("relative", "lambda")`, the regression test's method set, whereas the default uses only the methods in `fertilizer_scaling_settings.R` (lambda in production).
+
+For ISIMIP4, run `Rscript tools/render_isimip4_diagnostics_png.R --both-methods <png_output_dir> <crop> <run>`, which sets `isimip4_scaling_methods` the same way (the default uses only the methods in `fertilizer_scaling_isimip4_settings.R`, lambda in production). Each command renders one scenario or run per call, writes the PNGs into `<png_output_dir>` and the NetCDFs under `<png_output_dir>/nc-outputs/`, and must be run from the repo root.
 
 ### Environment caveat
 
@@ -206,7 +208,7 @@ Byte-identical PNG output is expected only inside this repo's devcontainer (`roc
 
 ### Checking NetCDF outputs bit-for-bit
 
-This procedure covers ISIMIP3b. Run from the repo root with the inputs from [Test input data](#test-input-data) in place. Capture outputs with `rm -rf data/outputs-isimip3b-new && Rscript tools/render_isimip3b_diagnostics_png.R --both-methods data/outputs-isimip3b-new/histsoc mai histsoc && Rscript tools/render_isimip3b_diagnostics_png.R --both-methods data/outputs-isimip3b-new/ssp126 mai ssp126 image gfdl-esm4`; each capture writes its NetCDFs under `<dir>/nc-outputs/`.
+Run from the repo root with the inputs from [Test input data](#test-input-data) in place. Capture outputs with `rm -rf data/outputs-isimip3b-new && Rscript tools/render_isimip3b_diagnostics_png.R --both-methods data/outputs-isimip3b-new/histsoc mai histsoc && Rscript tools/render_isimip3b_diagnostics_png.R --both-methods data/outputs-isimip3b-new/ssp126 mai ssp126 image gfdl-esm4`; each capture writes its NetCDFs under `<dir>/nc-outputs/`.
 
 Do the reference capture once, before making changes, using `data/outputs-isimip3b-ref` in place of `data/outputs-isimip3b-new`; re-running the capture command against `data/outputs-isimip3b-ref` would delete the reference because of the `rm -rf`.
 
@@ -214,7 +216,7 @@ Compare them with `Rscript tools/compare_netcdf_outputs.R data/outputs-isimip3b-
 
 Bit-for-bit means identical dimension names, lengths, units and coordinate values; identical variable data (including the NA pattern), all variable attributes, missval and precision; and identical global attributes except `creation_date`. Compression level and file size are not compared.
 
-For ISIMIP4 there is no capture command. The slow suite compares 3 time steps of `mai 4b-histsoc` and `mai 4b-ssp1vlsoc-noadapt` with the NetCDF baselines, and the real-data test checks the four runs' outputs against each other. For a full comparison, run `fertilizer_scaling_isimip4.R` for the same crop and runs before and after a change (e.g. `mai` with each of the four runs), with `FERT4_OUTPUT_BASE_PATH` set to a different directory each time (in `.Renviron` if that sets it, since it overrides the shell), and compare the two directories with `tools/compare_netcdf_outputs.R`. The script writes only the methods in `isimip4_scaling_methods` (lambda in production); to include relative, unlike the ISIMIP3b capture's `--both-methods`, produce the outputs in an R session from the repo root: source `fertilizer_scaling_isimip4_settings.R`, then set `isimip4_scaling_methods <- c("relative", "lambda")` and `isimip4_output_base_path <- <dir>`, source `fertilizer_scaling_functions.R` and `fertilizer_scaling_isimip4_functions.R`, and call `main_isimip4("mai", run)` for each run. The isimip4 branch of `tools/regenerate_netcdf_baselines.R` does this as an example.
+For ISIMIP4, the slow suite compares 3 time steps of `mai 4b-histsoc` and `mai 4b-ssp1vlsoc-noadapt` with the NetCDF baselines, and the real-data test checks the four runs' outputs against each other. For a full comparison, capture all four runs for `mai` with `rm -rf data/outputs-isimip4-new && for run in 4a-histsoc 4b-histsoc 4b-ssp1vlsoc-noadapt 4b-ssp3hsoc-noadapt; do Rscript tools/render_isimip4_diagnostics_png.R --both-methods data/outputs-isimip4-new/$run mai $run || break; done`; each capture writes its NetCDFs under `<dir>/nc-outputs/`, and the four captures together take about 80 seconds and 100 MB. Do the reference capture once, before making changes, using `data/outputs-isimip4-ref` in place of `data/outputs-isimip4-new`; re-running the capture command against `data/outputs-isimip4-ref` would delete the reference because of the `rm -rf`. Then compare them with `Rscript tools/compare_netcdf_outputs.R data/outputs-isimip4-ref data/outputs-isimip4-new`.
 
 ## Coverage
 

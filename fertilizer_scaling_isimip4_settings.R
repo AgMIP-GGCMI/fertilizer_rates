@@ -5,6 +5,7 @@
 # sourced next to fertilizer_scaling_settings.R (ISIMIP3b) in the test
 # suite without either clobbering the other. Libraries, the crop list and
 # the crop types come from fertilizer_scaling_common_settings.R.
+# Also sourced by tools/render_isimip4_diagnostics_png.R.
 # Side-effect-light: assignments only, after sourcing the shared settings.
 # ============================================================================
 

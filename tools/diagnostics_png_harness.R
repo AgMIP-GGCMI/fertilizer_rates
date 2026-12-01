@@ -15,7 +15,8 @@
 # render (fertilizer_scaling_settings.R and fertilizer_scaling_functions.R, or
 # fertilizer_scaling_isimip4_settings.R and
 # fertilizer_scaling_isimip4_functions.R) into globalenv() (testthat setup.R
-# does both; run_diagnostics_png_cli() does the ISIMIP3b pair for render_isimip3b_diagnostics_png.R).
+# does both; run_diagnostics_png_cli() does the pair of the round it captures, for the
+# tools/render_isimip3b_diagnostics_png.R and tools/render_isimip4_diagnostics_png.R wrappers).
 #
 # Cairo + renv-pinned R + pinned Debian cairo/png packages make output
 # byte-identical inside the devcontainer.

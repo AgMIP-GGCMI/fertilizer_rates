@@ -1,7 +1,8 @@
 # ============================================================================
 # diagnostics_png_cli.R
 # ============================================================================
-# Shared logic of the per-round capture wrappers (tools/render_isimip3b_diagnostics_png.R).
+# Shared logic of the per-round capture wrappers (tools/render_isimip3b_diagnostics_png.R and
+# tools/render_isimip4_diagnostics_png.R).
 # Defines run_diagnostics_png_cli() without side effects at source time. It is
 # kept apart from tools/diagnostics_png_harness.R because it sources a round's
 # settings and functions files into globalenv() and stops the script on bad
