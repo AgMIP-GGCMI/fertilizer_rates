@@ -21,8 +21,6 @@ The rounds differ in their inputs, base year and runs:
 | Runs | `histsoc` (1850–2014) and futures, each SSP × IAM × GCM combination (2015–2100) | `4a-histsoc` (1850–2025), `4b-histsoc` (1850–2021), `4b-ssp1vlsoc-noadapt` and `4b-ssp3hsoc-noadapt` (2022–2100) |
 | Production sweep (SLURM) | `submit_fertilizer_scaling_isimip3b.jcf`, 465 tasks | `submit_fertilizer_scaling_isimip4.jcf`, 60 tasks |
 
-Each entry script sources its round's settings file, `fertilizer_scaling_common_functions.R` (scaling, I/O and diagnostics shared by both rounds) and its round's functions file: `fertilizer_scaling_isimip3b_functions.R` (`main_isimip3b()`, `compare_relative_lambda()` and the helpers only the ISIMIP3b script uses) or `fertilizer_scaling_isimip4_functions.R`. Both settings files source [fertilizer_scaling_common_settings.R](fertilizer_scaling_common_settings.R), which loads the libraries and defines the crop list and the crop-to-input-file and crop-to-functional-type maps for both rounds. A round's paths, scaling methods and runs are set in its own settings file.
-
 ### Scaling
 
 The scaling method used in production is **lambda**, applied per grid cell, with Y the round's base year:
