@@ -5,7 +5,7 @@
 # with_pdf_png_shadow(), render_diagnostics_to_png() (ISIMIP3b) and
 # render_isimip4_diagnostics_to_png() (ISIMIP4) without side effects at source
 # time, so it can be sourced from both the CLI wrappers (via tools/diagnostics_png_cli.R)
-# wrapper and from the testthat regression tests.
+# and from the testthat regression tests.
 #
 # with_pdf_png_shadow() shadows grDevices::pdf with a cairo-backed png() so each
 # diagnostic "page" becomes a byte-comparable PNG, then runs its code.
