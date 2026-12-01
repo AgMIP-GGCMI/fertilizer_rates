@@ -198,7 +198,7 @@ The ISIMIP4 snapshots (`tests/testthat-slow/test-isimip4_png_regression.R`) work
 
 Then commit the updated snapshot files alongside the code change that produced them.
 
-To render the same ISIMIP3b diagnostics PNGs by hand, run `Rscript tools/render_diagnostics_png.R --both-methods <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]`; the flag sets `scaling_methods` to `c("relative", "lambda")`, the regression test's method set, whereas the default uses only the methods in `fertilizer_scaling_settings.R` (lambda in production). The command covers ISIMIP3b only. The ISIMIP4 test renders through `render_isimip4_diagnostics_to_png(<png_output_dir>, <crop>, <run>)` in `tools/diagnostics_png_harness.R`, after setting `isimip4_scaling_methods` to `c("relative", "lambda")`; it has no command-line wrapper.
+To render the same ISIMIP3b diagnostics PNGs by hand, run `Rscript tools/render_isimip3b_diagnostics_png.R --both-methods <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]`; the flag sets `scaling_methods` to `c("relative", "lambda")`, the regression test's method set, whereas the default uses only the methods in `fertilizer_scaling_settings.R` (lambda in production). The command covers ISIMIP3b only. The ISIMIP4 test renders through `render_isimip4_diagnostics_to_png(<png_output_dir>, <crop>, <run>)` in `tools/diagnostics_png_harness.R`, after setting `isimip4_scaling_methods` to `c("relative", "lambda")`; it has no command-line wrapper.
 
 ### Environment caveat
 
@@ -206,7 +206,7 @@ Byte-identical PNG output is expected only inside this repo's devcontainer (`roc
 
 ### Checking NetCDF outputs bit-for-bit
 
-This procedure covers ISIMIP3b. Run from the repo root with the inputs from [Test input data](#test-input-data) in place. Capture outputs with `rm -rf data/outputs-new && Rscript tools/render_diagnostics_png.R --both-methods data/outputs-new/histsoc mai histsoc && Rscript tools/render_diagnostics_png.R --both-methods data/outputs-new/ssp126 mai ssp126 image gfdl-esm4`; each capture writes its NetCDFs under `<dir>/nc-outputs/`.
+This procedure covers ISIMIP3b. Run from the repo root with the inputs from [Test input data](#test-input-data) in place. Capture outputs with `rm -rf data/outputs-new && Rscript tools/render_isimip3b_diagnostics_png.R --both-methods data/outputs-new/histsoc mai histsoc && Rscript tools/render_isimip3b_diagnostics_png.R --both-methods data/outputs-new/ssp126 mai ssp126 image gfdl-esm4`; each capture writes its NetCDFs under `<dir>/nc-outputs/`.
 
 Do the reference capture once, before making changes, using `data/outputs-ref` in place of `data/outputs-new`; re-running the capture command against `data/outputs-ref` would delete the reference because of the `rm -rf`.
 

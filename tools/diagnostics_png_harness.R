@@ -4,7 +4,7 @@
 # Pure function library for the PNG verification harness. Defines
 # with_pdf_png_shadow(), render_diagnostics_to_png() (ISIMIP3b) and
 # render_isimip4_diagnostics_to_png() (ISIMIP4) without side effects at source
-# time, so it can be sourced from both the tools/render_diagnostics_png.R CLI
+# time, so it can be sourced from both the tools/render_isimip3b_diagnostics_png.R CLI
 # wrapper and from the testthat regression tests.
 #
 # with_pdf_png_shadow() shadows grDevices::pdf with a cairo-backed png() so each
@@ -15,7 +15,7 @@
 # render (fertilizer_scaling_settings.R and fertilizer_scaling_functions.R, or
 # fertilizer_scaling_isimip4_settings.R and
 # fertilizer_scaling_isimip4_functions.R) into globalenv() (testthat setup.R
-# does both; render_diagnostics_png.R does the ISIMIP3b pair).
+# does both; render_isimip3b_diagnostics_png.R does the ISIMIP3b pair).
 #
 # Cairo + renv-pinned R + pinned Debian cairo/png packages make output
 # byte-identical inside the devcontainer.

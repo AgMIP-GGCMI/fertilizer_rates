@@ -2,7 +2,7 @@
 # Shared Settings for fertilizer_scaling_isimip3b.R
 # ============================================================================
 # Sourced by fertilizer_scaling_isimip3b.R, by the testthat setup.R files, and by
-# tools/render_diagnostics_png.R. Sources the settings shared with ISIMIP4
+# tools/render_isimip3b_diagnostics_png.R. Sources the settings shared with ISIMIP4
 # (fertilizer_scaling_common_settings.R, which loads the libraries; paths are
 # relative to the repo root, which every caller already runs from or chdirs to)
 # and defines the top-level constants and path env-var defaults used by main()

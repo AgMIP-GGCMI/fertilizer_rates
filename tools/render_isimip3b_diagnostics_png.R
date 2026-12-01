@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # ============================================================================
-# render_diagnostics_png.R
+# render_isimip3b_diagnostics_png.R
 # ============================================================================
 # CLI wrapper around render_diagnostics_to_png(). See
 # tools/diagnostics_png_harness.R for the shadowing logic.
@@ -10,14 +10,14 @@
 # snapshots page for page.
 #
 # Usage:
-#   Rscript tools/render_diagnostics_png.R [--both-methods] <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]
+#   Rscript tools/render_isimip3b_diagnostics_png.R [--both-methods] <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]
 # ============================================================================
 
 args <- commandArgs(trailingOnly = TRUE)
 both_methods <- "--both-methods" %in% args
 args <- args[args != "--both-methods"]
 if (length(args) < 3) {
-  stop("Usage: Rscript tools/render_diagnostics_png.R [--both-methods] <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]")
+  stop("Usage: Rscript tools/render_isimip3b_diagnostics_png.R [--both-methods] <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]")
 }
 
 source("fertilizer_scaling_settings.R")
