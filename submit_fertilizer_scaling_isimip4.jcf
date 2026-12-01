@@ -2,7 +2,7 @@
 
 # ISIMIP4a/4b fertilizer scaling: 15 crops x 4 runs = 60 array tasks.
 # Create logs/ in the submit directory before sbatch (the log paths below are relative to it).
-# Export FERT4_NPKGRIDS_PATH, FERT4_CROPGRIDS_PATH, FERT4_ISIMIP4A_PATH, FERT4_ISIMIP4B_PATH and FERT4_OUTPUT_BASE_PATH before sbatch: the job runs Rscript --vanilla, which skips .Renviron.
+# Export FERT4_NPKGRIDS_PATH, FERT4_CROPGRIDS_PATH, FERT4_ISIMIP4A_PATH, FERT4_ISIMIP4B_PATH, and FERT4_OUTPUT_BASE_PATH before sbatch: the job runs Rscript --vanilla, which skips .Renviron.
 
 #SBATCH --job-name=fert4_scaling
 #SBATCH --output=logs/fert4_%A_%a.out

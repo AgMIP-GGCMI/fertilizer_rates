@@ -23,7 +23,7 @@
 #             4b-ssp1vlsoc-noadapt, first 3 steps (2022-2024), four files
 #             n-fertilizer_mai_histsoc_<method>_30arcmin_annual_2019_2021.nc
 #             n-fertilizer_mai_ssp1vl_<method>_30arcmin_annual_2022_2024.nc
-# Every variable, dimension (including the time calendar) and global
+# Every variable, dimension (including the time calendar), and global
 # attribute of the source is kept, and a history note records the slice.
 #
 # Commit the regenerated files together with the change that caused them (and
@@ -70,7 +70,7 @@ suppressPackageStartupMessages(library(ncdf4))
 # slice_netcdf
 # ----------------------------------------------------------------------------
 # Write the first 3 (or, with last = TRUE, the last 3) time steps of the first
-# variable of src to dst, keeping every variable, dimension and global attribute, and add
+# variable of src to dst, keeping every variable, dimension, and global attribute, and add
 # a history global attribute noting the slice. Variable and dimension
 # attributes that ncvar_def()/ncdim_def() write themselves (units, _FillValue,
 # long_name, calendar) are passed to them; the rest are copied with ncatt_put().

@@ -150,14 +150,14 @@ data/
 
 - `<input>` is the crop's file base name from `ggcmi_crop_to_inputcrop` in `fertilizer_scaling_common_settings.R` (ISIMIP3b's settings file calls it `crop_to_inputfile`). Several crops share one (`swh` and `wwh` both read `wheat…`; `ri1` and `ri2` both read `rice…`).
 - ISIMIP3b future-scenario runs also read the histsoc time-series file, because its year-2000 slice is the scaling baseline.
-- Every ISIMIP4 run, the 4a run included, reads the ISIMIP4b histsoc file, because its 2020 slice and its 1850–2021 series give the scaling parameters. Each ISIMIP4 run also reads the template of each of its outputs (the `1901soc`, `2021soc` and `1850soc` files only for their time axes); the [runs table](README.md#running-one-isimip4-job) says which run writes which files.
+- Every ISIMIP4 run, the 4a run included, reads the ISIMIP4b histsoc file, because its 2020 slice and its 1850–2021 series give the scaling parameters. Each ISIMIP4 run also reads the template of each of its outputs (the `1901soc`, `2021soc`, and `1850soc` files only for their time axes); the [runs table](README.md#running-one-isimip4-job) says which run writes which files.
 - Each script builds the same relative paths under whatever directories its variables point at, so copying files across with their subdirectories keeps the layout correct. You only need the files for the crops and scenarios or runs you plan to run.
 
 ### Missing inputs
 
 In ISIMIP3b, most missing inputs are not errors. If the 5-arcmin file or the scenario's own time-series file is missing, `main_isimip3b()` prints `Input file does not exist: <path>` or `Time series file does not exist: <path>`, returns without writing anything, and the process still exits with status 0. The log's final `Completed processing for <crop>` line appears even then, so if a run produces no output, look for the `does not exist` line. (A future-scenario run whose histsoc time-series file is missing, or lacks the crop's variable, does stop with an error: `Time series file does not exist: <path>` or `Variable <funcgroup> not found in time series file: <path>`.)
 
-In ISIMIP4, every missing input is an error. `main_isimip4()` checks every file the run reads (NPKGRIDS, CROPGRIDS, the ISIMIP4b histsoc anchor file, the run's time series and its templates) before computing anything, and stops with one error, `main_isimip4: N input file(s) missing:` followed by the list of paths, and the process exits with status 1. An unknown crop or run is an error too.
+In ISIMIP4, every missing input is an error. `main_isimip4()` checks every file the run reads (NPKGRIDS, CROPGRIDS, the ISIMIP4b histsoc anchor file, the run's time series, and its templates) before computing anything, and stops with one error, `main_isimip4: N input file(s) missing:` followed by the list of paths, and the process exits with status 1. An unknown crop or run is an error too.
 
 ## Testing
 
@@ -251,7 +251,7 @@ Rscript tools/compare_netcdf_outputs.R data/outputs-isimip3b-ref data/outputs-is
 
 This prints one `<STATUS> <path> <ref_bytes> -> <new_bytes> bytes <detail>` line per `.nc` file (sizes are informational) and exits with status 1 if any file is not `OK` or if no `.nc` files are found in either directory.
 
-Bit-for-bit means identical dimension names, lengths and coordinate values, and identical dimension attributes (units, calendar, long_name, ...); identical variable data (including the NA pattern), all variable attributes, missval and precision; and identical global attributes except `creation_date`. Compression level and file size are not compared.
+Bit-for-bit means identical dimension names, lengths, and coordinate values, and identical dimension attributes (units, calendar, long_name, ...); identical variable data (including the NA pattern), all variable attributes, missval, and precision; and identical global attributes except `creation_date`. Compression level and file size are not compared.
 
 For ISIMIP4, the slow suite compares 3 time steps of `mai 4b-histsoc` and `mai 4b-ssp1vlsoc-noadapt` with the NetCDF baselines, and the real-data test checks the four runs' outputs against each other. For a full comparison, capture all four runs for `mai` with:
 
@@ -271,7 +271,7 @@ Rscript tools/compare_netcdf_outputs.R data/outputs-isimip4-ref data/outputs-isi
 
 ## Coverage
 
-Generate a line-coverage report for `fertilizer_scaling_common_functions.R`, `fertilizer_scaling_isimip3b_functions.R` and `fertilizer_scaling_isimip4_functions.R`:
+Generate a line-coverage report for `fertilizer_scaling_common_functions.R`, `fertilizer_scaling_isimip3b_functions.R`, and `fertilizer_scaling_isimip4_functions.R`:
 
     Rscript tests/coverage.R
 
@@ -287,7 +287,7 @@ Pass an optional threshold percentage to fail the run when coverage drops below 
 
     Rscript tests/coverage.R 90
 
-A companion fast-only report measures the support library files (`fertilizer_scaling_isimip4_functions.R`, `fertilizer_scaling_plot_diagnostics_functions.R`, `tools/diagnostics_png_harness.R`, `tools/netcdf_compare.R`) using just the fast suite — it runs in a few seconds. The three settings files (`fertilizer_scaling_common_settings.R`, `fertilizer_scaling_isimip3b_settings.R` and `fertilizer_scaling_isimip4_settings.R`) are loaded through the same list so the tests can run, but covr reports no per-file figure for them (assignments only). The PNG harness reports 0% because only the slow suite exercises it, the plot-diagnostics helpers are covered only as far as the fast tests reach them, and `tools/netcdf_compare.R` is covered by its own fast unit tests. It writes `coverage_fast.html` under the same DT/htmltools condition as above:
+A companion fast-only report measures the support library files (`fertilizer_scaling_isimip4_functions.R`, `fertilizer_scaling_plot_diagnostics_functions.R`, `tools/diagnostics_png_harness.R`, `tools/netcdf_compare.R`) using just the fast suite — it runs in a few seconds. The three settings files (`fertilizer_scaling_common_settings.R`, `fertilizer_scaling_isimip3b_settings.R`, and `fertilizer_scaling_isimip4_settings.R`) are loaded through the same list so the tests can run, but covr reports no per-file figure for them (assignments only). The PNG harness reports 0% because only the slow suite exercises it, the plot-diagnostics helpers are covered only as far as the fast tests reach them, and `tools/netcdf_compare.R` is covered by its own fast unit tests. It writes `coverage_fast.html` under the same DT/htmltools condition as above:
 
     Rscript tests/coverage_fast.R
 

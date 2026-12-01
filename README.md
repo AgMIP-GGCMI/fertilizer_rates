@@ -9,7 +9,7 @@ Each round has its own entry script. Both produce per-crop, half-degree (0.5°),
 - a **spatial baseline** (base map) of application rates in one base year, aggregated up to 0.5°, and
 - a **temporal time series** at 0.5° from ISIMIP's socioeconomic inputs, indexed by the crop's functional type (`c3ann`, `c4ann`, `c3nfx`, `c3per`, `c4per`).
 
-The rounds differ in their inputs, base year and runs:
+The rounds differ in their inputs, base year, and runs:
 
 | | ISIMIP3b (group III) | ISIMIP4a/4b (groups I and II) |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ The rounds differ in their inputs, base year and runs:
 | Spatial baseline | Mueller et al. year-2000 sub-national application rates at 5 arc-minutes, aggregated to 0.5° by an unweighted mean | NPKGRIDS v1.08 2020 N application rates at 0.05°, aggregated to 0.5° by a mean weighted by CROPGRIDS v1.08 harvested area (see [ISIMIP4](#isimip4-groups-i-and-ii)) |
 | Time series | ISIMIP3b `n-fertilizer-5crops` files (variables `fertl_c3ann` etc. in the histsoc file, `c3ann_fertl` etc. in the future files) | ISIMIP4a or ISIMIP4b `n-fertilizer-5crops` 30arcmin files (variables `c3ann_fertl` etc.) |
 | Base year | 2000 | 2020 |
-| Runs | `histsoc` (1850–2014) and futures, each SSP × IAM × GCM combination (2015–2100) | `4a-histsoc` (1850–2025), `4b-histsoc` (1850–2021), `4b-ssp1vlsoc-noadapt` and `4b-ssp3hsoc-noadapt` (2022–2100) |
+| Runs | `histsoc` (1850–2014) and futures, each SSP × IAM × GCM combination (2015–2100) | `4a-histsoc` (1850–2025), `4b-histsoc` (1850–2021), `4b-ssp1vlsoc-noadapt`, and `4b-ssp3hsoc-noadapt` (2022–2100) |
 | Production sweep (SLURM) | `submit_fertilizer_scaling_isimip3b.jcf`, 465 tasks | `submit_fertilizer_scaling_isimip4.jcf`, 60 tasks |
 
 ### Scaling
@@ -55,7 +55,7 @@ The repo's `.Rprofile` activates renv, which hides your usual R library whenever
 Rscript -e 'renv::restore()'
 ```
 
-The lockfile also covers the dev and test tools (covr, lintr, DT, shiny, diffviewer and their dependencies), and some locked versions are archived CRAN releases that need a source build (e.g. `fields` needs gfortran). If you only run the scripts, restore just what they load:
+The lockfile also covers the dev and test tools (covr, lintr, DT, shiny, diffviewer, and their dependencies), and some locked versions are archived CRAN releases that need a source build (e.g. `fields` needs gfortran). If you only run the scripts, restore just what they load:
 
 ```bash
 Rscript -e 'renv::restore(packages = c("ncdf4", "fields", "abind", "MASS", "testthat"))'
@@ -65,7 +65,7 @@ Alternatively, use the devcontainer described in [DEVELOPMENT.md](DEVELOPMENT.md
 
 ### Input and output locations
 
-By default the ISIMIP3b script reads its inputs from, and writes its outputs to, fixed paths on the PIK cluster (the `FERT_*` variables). The ISIMIP4 script's defaults are paths under `./data/`, relative to the repo root (the `FERT4_*` variables: `FERT4_NPKGRIDS_PATH`, `FERT4_CROPGRIDS_PATH`, `FERT4_ISIMIP4A_PATH`, `FERT4_ISIMIP4B_PATH` and `FERT4_OUTPUT_BASE_PATH`); its PIK locations are not known yet. To point either script at other copies, set the variables in a `.Renviron` file — see [Input data and paths](DEVELOPMENT.md#input-data-and-paths), which also gives the expected layout under `data/`. The SLURM jobs skip `.Renviron`; see each round's production sweep.
+By default the ISIMIP3b script reads its inputs from, and writes its outputs to, fixed paths on the PIK cluster (the `FERT_*` variables). The ISIMIP4 script's defaults are paths under `./data/`, relative to the repo root (the `FERT4_*` variables: `FERT4_NPKGRIDS_PATH`, `FERT4_CROPGRIDS_PATH`, `FERT4_ISIMIP4A_PATH`, `FERT4_ISIMIP4B_PATH`, and `FERT4_OUTPUT_BASE_PATH`); its PIK locations are not known yet. To point either script at other copies, set the variables in a `.Renviron` file — see [Input data and paths](DEVELOPMENT.md#input-data-and-paths), which also gives the expected layout under `data/`. The SLURM jobs skip `.Renviron`; see each round's production sweep.
 
 ## ISIMIP3b (group III)
 
@@ -147,12 +147,12 @@ Rscript fertilizer_scaling_isimip4.R mai 4b-histsoc
 
 | `run` | Time series read (series years) | Files written per method |
 | --- | --- | --- |
-| `4a-histsoc` | ISIMIP4a `histsoc`, 1850–1900 and 1901–2025 files (1850–2025) | 6: `histsoc`, `1901soc` and `2021soc`, each as a 1850–1900 and a 1901–2025 file |
+| `4a-histsoc` | ISIMIP4a `histsoc`, 1850–1900 and 1901–2025 files (1850–2025) | 6: `histsoc`, `1901soc`, and `2021soc`, each as a 1850–1900 and a 1901–2025 file |
 | `4b-histsoc` | ISIMIP4b `histsoc` (1850–2021) | 3: `histsoc` 1850–2021, `1850soc` 1850–2021, `2021soc` 2022–2100 |
 | `4b-ssp1vlsoc-noadapt` | ISIMIP4b `ssp1vlsoc-noadapt` (2022–2100) | 1: `ssp1vlsoc-noadapt` 2022–2100 |
 | `4b-ssp3hsoc-noadapt` | ISIMIP4b `ssp3hsoc-noadapt` (2022–2100) | 1: `ssp3hsoc-noadapt` 2022–2100 |
 
-Every run also reads the crop's NPKGRIDS and CROPGRIDS files and the ISIMIP4b histsoc file (for timeseries[2020] and the anchor series). Each output mirrors one ISIMIP input file, its template: same directory, years and time axis. A `<year>soc` output (fixed socioeconomic conditions) repeats the run's scaled slice for that year (1901, 2021 or 1850) over every year of its template, which is read for its time axis only. The exact file names are in `isimip4_runs`.
+Every run also reads the crop's NPKGRIDS and CROPGRIDS files and the ISIMIP4b histsoc file (for timeseries[2020] and the anchor series). Each output mirrors one ISIMIP input file, its template: same directory, years, and time axis. A `<year>soc` output (fixed socioeconomic conditions) repeats the run's scaled slice for that year (1901, 2021, or 1850) over every year of its template, which is read for its time axis only. The exact file names are in `isimip4_runs`.
 
 Unlike the ISIMIP3b script, which exits with status 0 after most bad arguments or missing inputs, the ISIMIP4 script stops with an error (exit status 1) on any bad argument or missing input, before anything is written.
 
@@ -165,9 +165,9 @@ Outputs go under `<output>`, the value of `FERT4_OUTPUT_BASE_PATH` (by default `
 <output>/isimip4<a|b>/diagnostics/<method>/n-fertilizer_<crop>_<run>_<method>_<first year>_<last year>_diagnostics.pdf
 ```
 
-The NetCDF's directory, `<soc>` and years come from its template; for example, `mai 4b-histsoc` writes `<output>/isimip4b/histsoc/lambda/n-fertilizer_mai_histsoc_lambda_30arcmin_annual_1850_2021.nc`, and `mai 4b-ssp1vlsoc-noadapt` writes `<output>/isimip4b/ssp1vlsoc-noadapt/lambda/n-fertilizer_mai_ssp1vl_lambda_30arcmin_annual_2022_2100.nc`. There is one diagnostics PDF per run and method, covering the run's series years (e.g. `n-fertilizer_mai_4a-histsoc_lambda_1850_2025_diagnostics.pdf`).
+The NetCDF's directory, `<soc>`, and years come from its template; for example, `mai 4b-histsoc` writes `<output>/isimip4b/histsoc/lambda/n-fertilizer_mai_histsoc_lambda_30arcmin_annual_1850_2021.nc`, and `mai 4b-ssp1vlsoc-noadapt` writes `<output>/isimip4b/ssp1vlsoc-noadapt/lambda/n-fertilizer_mai_ssp1vl_lambda_30arcmin_annual_2022_2100.nc`. There is one diagnostics PDF per run and method, covering the run's series years (e.g. `n-fertilizer_mai_4a-histsoc_lambda_1850_2025_diagnostics.pdf`).
 
-Each NetCDF has one data variable, `fertl_<crop>` (kg ha⁻¹ yr⁻¹), on the 0.5° grid with latitude ascending (the ISIMIP input files run north to south), and the template's time axis (values, units and calendar). Global attributes record the run (`isimip_run`), the method (`scaling_method`), the base year (`base_year`) and, for a `<year>soc` file, the repeated year (`fixed_soc_year`, a number; absent from series files).
+Each NetCDF has one data variable, `fertl_<crop>` (kg ha⁻¹ yr⁻¹), on the 0.5° grid with latitude ascending (the ISIMIP input files run north to south), and the template's time axis (values, units, and calendar). Global attributes record the run (`isimip_run`), the method (`scaling_method`), the base year (`base_year`) and, for a `<year>soc` file, the repeated year (`fixed_soc_year`, a number; absent from series files).
 
 When both methods are enabled, a comparison PDF of the run's series files is also written:
 

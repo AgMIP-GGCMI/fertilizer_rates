@@ -3,7 +3,7 @@
 # render_isimip3b_diagnostics_png.R
 # ============================================================================
 # CLI wrapper around render_diagnostics_to_png(). The argument handling and the
-# sourcing of the settings, functions and harness files are in
+# sourcing of the settings, functions, and harness files are in
 # run_diagnostics_png_cli() (tools/diagnostics_png_cli.R); see
 # tools/diagnostics_png_harness.R for the shadowing logic.
 # Renders with whatever `scaling_methods` the settings file sets (lambda only in
