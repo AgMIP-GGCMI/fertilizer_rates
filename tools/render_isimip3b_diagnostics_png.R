@@ -2,7 +2,9 @@
 # ============================================================================
 # render_isimip3b_diagnostics_png.R
 # ============================================================================
-# CLI wrapper around render_diagnostics_to_png(). See
+# CLI wrapper around render_diagnostics_to_png(). The argument handling and the
+# sourcing of the settings, functions and harness files are in
+# run_diagnostics_png_cli() (tools/diagnostics_png_cli.R); see
 # tools/diagnostics_png_harness.R for the shadowing logic.
 # Renders with whatever `scaling_methods` the settings file sets (lambda only in
 # production). With --both-methods it sets scaling_methods to c("relative", "lambda"),
@@ -13,22 +15,21 @@
 #   Rscript tools/render_isimip3b_diagnostics_png.R [--both-methods] <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]
 # ============================================================================
 
-args <- commandArgs(trailingOnly = TRUE)
-both_methods <- "--both-methods" %in% args
-args <- args[args != "--both-methods"]
-if (length(args) < 3) {
-  stop("Usage: Rscript tools/render_isimip3b_diagnostics_png.R [--both-methods] <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]")
-}
+source("tools/diagnostics_png_cli.R")
 
-source("fertilizer_scaling_settings.R")
-if (both_methods) scaling_methods <- c("relative", "lambda")
-source("fertilizer_scaling_functions.R")
-source("tools/diagnostics_png_harness.R")
-
-render_diagnostics_to_png(
-  png_output_dir = args[1],
-  crop = args[2],
-  scenario = args[3],
-  iam = if (length(args) >= 4) args[4] else NULL,
-  gcm = if (length(args) >= 5) args[5] else NULL
+run_diagnostics_png_cli(
+  usage = "Usage: Rscript tools/render_isimip3b_diagnostics_png.R [--both-methods] <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]",
+  min_args = 3,
+  settings_file = "fertilizer_scaling_settings.R",
+  functions_files = "fertilizer_scaling_functions.R",
+  methods_var = "scaling_methods",
+  render = function(args) {
+    render_diagnostics_to_png(
+      png_output_dir = args[1],
+      crop = args[2],
+      scenario = args[3],
+      iam = if (length(args) >= 4) args[4] else NULL,
+      gcm = if (length(args) >= 5) args[5] else NULL
+    )
+  }
 )
