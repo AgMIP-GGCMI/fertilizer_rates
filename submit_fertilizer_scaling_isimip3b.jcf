@@ -1,8 +1,8 @@
 #!/bin/bash
 
-#SBATCH --job-name=fert_scaling_full
-#SBATCH --output=/p/projects/macmit/data/GGCMI/AgMIP.input/phase3/n-fertilizer/group_iii/logs/fert_scaling_%A_%a.out
-#SBATCH --error=/p/projects/macmit/data/GGCMI/AgMIP.input/phase3/n-fertilizer/group_iii/logs/fert_scaling_%A_%a.err
+#SBATCH --job-name=fert3b_scaling
+#SBATCH --output=/p/projects/macmit/data/GGCMI/AgMIP.input/phase3/n-fertilizer/group_iii/logs/fert3b_%A_%a.out
+#SBATCH --error=/p/projects/macmit/data/GGCMI/AgMIP.input/phase3/n-fertilizer/group_iii/logs/fert3b_%A_%a.err
 #SBATCH --time=01:00:00
 #SBATCH --qos=standby
 #SBATCH --ntasks=1
