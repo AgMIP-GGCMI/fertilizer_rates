@@ -69,10 +69,11 @@
 source("fertilizer_scaling_isimip3b_settings.R")
 
 # ============================================================================
-# Load function definitions (extracted to a separate file to keep this script
+# Load function definitions (extracted to separate files to keep this script
 # executable top-level-only).
 # ============================================================================
 source("fertilizer_scaling_functions.R")
+source("fertilizer_scaling_isimip3b_functions.R")
 
 
 # Get command line arguments

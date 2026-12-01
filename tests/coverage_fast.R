@@ -15,9 +15,10 @@
 # Excludes CLI scripts (fertilizer_scaling_isimip3b.R, fertilizer_scaling_isimip4.R, tools/render_isimip3b_diagnostics_png.R, tools/render_isimip4_diagnostics_png.R, tools/diagnostics_png_cli.R,
 # tools/accept_diagnostics_baseline.R, tools/compare_netcdf_outputs.R, tools/regenerate_netcdf_baselines.R) because they execute at top level
 # and can't be safely sourced into covr's evaluation env. Coverage of
-# fertilizer_scaling_functions.R itself is measured by tests/coverage.R,
-# which also measures fertilizer_scaling_isimip4_functions.R, with both
-# suites; here that file is measured with the fast tests only.
+# fertilizer_scaling_functions.R and fertilizer_scaling_isimip3b_functions.R
+# is measured by tests/coverage.R, which also measures
+# fertilizer_scaling_isimip4_functions.R, with both suites; here the ISIMIP4
+# file is measured with the fast tests only.
 #
 # This is "fast" because only tests/testthat/ files are used; the slow
 # PNG-regression suite (which is what exercises the PNG helpers
@@ -54,8 +55,9 @@ threshold <- if (length(args) >= 1) as.numeric(args[[1]]) else NA_real_
 helpers    <- list.files("tests/testthat", pattern = "^helper-.*\\.R$", full.names = TRUE)
 tests_fast <- list.files("tests/testthat", pattern = "^test-.*\\.R$", full.names = TRUE)
 
-# Bootstrap: fertilizer_scaling_functions.R is loaded via test_files so
-# its main(), plot_diagnostics(), and friends are reachable from fast
+# Bootstrap: fertilizer_scaling_functions.R and
+# fertilizer_scaling_isimip3b_functions.R are loaded via test_files so
+# main(), plot_diagnostics(), and friends are reachable from fast
 # tests. Order matters — covr loads source_files first (instrumenting
 # them into env), then test_files. functions.R's inner source() of
 # fertilizer_scaling_plot_diagnostics_functions.R puts a plain copy in
@@ -64,7 +66,7 @@ tests_fast <- list.files("tests/testthat", pattern = "^test-.*\\.R$", full.names
 # correctly. fertilizer_scaling_isimip4_functions.R reaches the fast tests
 # through source_files and calls the shared functions.R helpers only at
 # run time, which is why fn_bootstrap can load after it.
-fn_bootstrap <- "fertilizer_scaling_functions.R"
+fn_bootstrap <- c("fertilizer_scaling_functions.R", "fertilizer_scaling_isimip3b_functions.R")
 
 cov <- covr::file_coverage(
   source_files = source_files,

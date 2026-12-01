@@ -4,8 +4,8 @@
 # (read_nc_var) for checking written ones.
 #
 # The 5-min spatial NetCDFs and the time-series NetCDFs follow the
-# variable/dim schema that fertilizer_scaling_functions.R reads in
-# main(): 5-min files have a "<input_crop>Napprate" variable with
+# variable/dim schema that main() in
+# fertilizer_scaling_isimip3b_functions.R reads: 5-min files have a "<input_crop>Napprate" variable with
 # "longitude"/"latitude" dims (and optionally a time dim), while TS
 # files have a "<funcgroup>" variable (e.g. "fertl_c4ann") with
 # "lon"/"lat"/"time" dims.

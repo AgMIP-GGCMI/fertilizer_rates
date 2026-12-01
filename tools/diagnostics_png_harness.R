@@ -12,10 +12,10 @@
 # render_diagnostics_to_png() uses it to invoke main() directly, and
 # render_isimip4_diagnostics_to_png() to invoke main_isimip4(). Callers must
 # have already sourced the settings and functions files of the round they
-# render (fertilizer_scaling_isimip3b_settings.R and fertilizer_scaling_functions.R, or
-# fertilizer_scaling_isimip4_settings.R and
-# fertilizer_scaling_isimip4_functions.R) into globalenv() (testthat setup.R
-# does both; run_diagnostics_png_cli() does the pair of the round it captures, for the
+# render (fertilizer_scaling_isimip3b_settings.R, fertilizer_scaling_functions.R and
+# fertilizer_scaling_isimip3b_functions.R, or fertilizer_scaling_isimip4_settings.R,
+# fertilizer_scaling_functions.R and fertilizer_scaling_isimip4_functions.R) into globalenv() (testthat setup.R
+# does both rounds; run_diagnostics_png_cli() does the files of the round it captures, for the
 # tools/render_isimip3b_diagnostics_png.R and tools/render_isimip4_diagnostics_png.R wrappers).
 #
 # Cairo + renv-pinned R + pinned Debian cairo/png packages make output

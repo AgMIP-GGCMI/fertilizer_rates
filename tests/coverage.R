@@ -1,4 +1,5 @@
-# Compute test coverage of fertilizer_scaling_functions.R and
+# Compute test coverage of fertilizer_scaling_functions.R,
+# fertilizer_scaling_isimip3b_functions.R and
 # fertilizer_scaling_isimip4_functions.R using covr.
 #
 # Usage: Rscript tests/coverage.R [threshold]
@@ -8,7 +9,7 @@
 # value. Intended for CI use.
 #
 # Run from the repo root. setup.R files are intentionally NOT passed as
-# test files: covr instruments the two functions files and sources them
+# test files: covr instruments the three functions files and sources them
 # into the coverage environment, and setup.R's source() of the same files
 # would overwrite those instrumented bindings with the plain ones,
 # yielding 0% coverage. The settings files setup.R would load are sourced
@@ -28,6 +29,7 @@ if (!requireNamespace("covr", quietly = TRUE)) {
 
 src_files <- c(
   "fertilizer_scaling_functions.R",
+  "fertilizer_scaling_isimip3b_functions.R",
   "fertilizer_scaling_isimip4_functions.R"
 )
 missing <- src_files[!file.exists(src_files)]

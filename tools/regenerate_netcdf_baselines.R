@@ -127,6 +127,7 @@ if (round == "isimip3b") {
   scaling_methods <- methods
   output_base_path <- out_base
   source("fertilizer_scaling_functions.R")
+  source("fertilizer_scaling_isimip3b_functions.R")
   main("mai", "ssp126", "image", "gfdl-esm4")
   for (m in methods) {
     slice_netcdf(

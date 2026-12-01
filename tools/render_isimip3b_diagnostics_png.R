@@ -21,7 +21,7 @@ run_diagnostics_png_cli(
   usage = "Usage: Rscript tools/render_isimip3b_diagnostics_png.R [--both-methods] <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]",
   min_args = 3,
   settings_file = "fertilizer_scaling_isimip3b_settings.R",
-  functions_files = "fertilizer_scaling_functions.R",
+  functions_files = c("fertilizer_scaling_functions.R", "fertilizer_scaling_isimip3b_functions.R"),
   methods_var = "scaling_methods",
   render = function(args) {
     render_diagnostics_to_png(
