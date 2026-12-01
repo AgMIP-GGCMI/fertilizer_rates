@@ -58,7 +58,7 @@ R packages come from `renv.lock`, the single source of truth. The image contains
 
 Each round's script reads its inputs from, and writes its outputs to, directories defined in its settings file, each of which can be overridden by an environment variable.
 
-For ISIMIP3b, `main()` uses three directories defined in [fertilizer_scaling_settings.R](fertilizer_scaling_settings.R); when the variable is unset, the PIK cluster path is used.
+For ISIMIP3b, `main()` uses three directories defined in [fertilizer_scaling_isimip3b_settings.R](fertilizer_scaling_isimip3b_settings.R); when the variable is unset, the PIK cluster path is used.
 
 | Environment variable | Contents | Default (PIK cluster) |
 | --- | --- | --- |
@@ -198,7 +198,7 @@ The ISIMIP4 snapshots (`tests/testthat-slow/test-isimip4_png_regression.R`) work
 
 Then commit the updated snapshot files alongside the code change that produced them.
 
-To render the same ISIMIP3b diagnostics PNGs by hand, run `Rscript tools/render_isimip3b_diagnostics_png.R --both-methods <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]`; the flag sets `scaling_methods` to `c("relative", "lambda")`, the regression test's method set, whereas the default uses only the methods in `fertilizer_scaling_settings.R` (lambda in production).
+To render the same ISIMIP3b diagnostics PNGs by hand, run `Rscript tools/render_isimip3b_diagnostics_png.R --both-methods <png_output_dir> <crop> <scenario> [<iam>] [<gcm>]`; the flag sets `scaling_methods` to `c("relative", "lambda")`, the regression test's method set, whereas the default uses only the methods in `fertilizer_scaling_isimip3b_settings.R` (lambda in production).
 
 For ISIMIP4, run `Rscript tools/render_isimip4_diagnostics_png.R --both-methods <png_output_dir> <crop> <run>`, which sets `isimip4_scaling_methods` the same way (the default uses only the methods in `fertilizer_scaling_isimip4_settings.R`, lambda in production). Each command renders one scenario or run per call, writes the PNGs into `<png_output_dir>` and the NetCDFs under `<png_output_dir>/nc-outputs/`, and must be run from the repo root.
 
@@ -236,7 +236,7 @@ Pass an optional threshold percentage to fail the run when coverage drops below 
 
     Rscript tests/coverage.R 90
 
-A companion fast-only report measures the support library files (`fertilizer_scaling_isimip4_functions.R`, `fertilizer_scaling_plot_diagnostics_functions.R`, `tools/diagnostics_png_harness.R`, `tools/netcdf_compare.R`) using just the fast suite — it runs in about 10 seconds. The three settings files (`fertilizer_scaling_common_settings.R`, `fertilizer_scaling_settings.R` and `fertilizer_scaling_isimip4_settings.R`) are loaded through the same list so the tests can run, but covr reports no per-file figure for them (assignments only). The PNG harness reports 0% because only the slow suite exercises it, the plot-diagnostics helpers are covered only as far as the fast tests reach them, and `tools/netcdf_compare.R` is covered by its own fast unit tests. It writes `coverage_fast.html` under the same DT/htmltools condition as above:
+A companion fast-only report measures the support library files (`fertilizer_scaling_isimip4_functions.R`, `fertilizer_scaling_plot_diagnostics_functions.R`, `tools/diagnostics_png_harness.R`, `tools/netcdf_compare.R`) using just the fast suite — it runs in about 10 seconds. The three settings files (`fertilizer_scaling_common_settings.R`, `fertilizer_scaling_isimip3b_settings.R` and `fertilizer_scaling_isimip4_settings.R`) are loaded through the same list so the tests can run, but covr reports no per-file figure for them (assignments only). The PNG harness reports 0% because only the slow suite exercises it, the plot-diagnostics helpers are covered only as far as the fast tests reach them, and `tools/netcdf_compare.R` is covered by its own fast unit tests. It writes `coverage_fast.html` under the same DT/htmltools condition as above:
 
     Rscript tests/coverage_fast.R
 

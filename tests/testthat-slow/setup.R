@@ -6,7 +6,7 @@
 Sys.setenv(NOT_CRAN = "true")
 
 source(
-  testthat::test_path("..", "..", "fertilizer_scaling_settings.R"),
+  testthat::test_path("..", "..", "fertilizer_scaling_isimip3b_settings.R"),
   chdir = TRUE
 )
 source(

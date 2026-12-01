@@ -123,7 +123,7 @@ out_base <- tempfile("baseline-regen-")
 methods <- c("relative", "lambda")
 
 if (round == "isimip3b") {
-  source("fertilizer_scaling_settings.R")
+  source("fertilizer_scaling_isimip3b_settings.R")
   scaling_methods <- methods
   output_base_path <- out_base
   source("fertilizer_scaling_functions.R")

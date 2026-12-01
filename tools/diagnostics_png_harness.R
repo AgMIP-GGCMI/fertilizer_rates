@@ -12,7 +12,7 @@
 # render_diagnostics_to_png() uses it to invoke main() directly, and
 # render_isimip4_diagnostics_to_png() to invoke main_isimip4(). Callers must
 # have already sourced the settings and functions files of the round they
-# render (fertilizer_scaling_settings.R and fertilizer_scaling_functions.R, or
+# render (fertilizer_scaling_isimip3b_settings.R and fertilizer_scaling_functions.R, or
 # fertilizer_scaling_isimip4_settings.R and
 # fertilizer_scaling_isimip4_functions.R) into globalenv() (testthat setup.R
 # does both; run_diagnostics_png_cli() does the pair of the round it captures, for the
@@ -74,7 +74,7 @@ render_diagnostics_to_png <- function(png_output_dir, crop, scenario,
   # compare against baseline NetCDFs read from this location.
   #
   # The shadow target is environment(main), not globalenv(), because
-  # fertilizer_scaling_settings.R defines output_base_path in the same env
+  # fertilizer_scaling_isimip3b_settings.R defines output_base_path in the same env
   # main() was sourced into -- globalenv under testthat::test_dir, but
   # covr's private env under covr::file_coverage. Assigning to globalenv()
   # under covr would be hidden by the covr-env binding when main() looks

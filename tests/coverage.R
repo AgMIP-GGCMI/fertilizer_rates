@@ -46,7 +46,7 @@ tests_slow <- list.files("tests/testthat-slow", pattern = "^test-.*\\.R$", full.
 # Slow test bootstrap files. covr does not source setup.R (see header
 # comment), so we inject the bits the slow tests need into covr's env via
 # the test_files list:
-#   * fertilizer_scaling_settings.R sources the shared settings (library()
+#   * fertilizer_scaling_isimip3b_settings.R sources the shared settings (library()
 #     loads) and defines the constants (crop_to_inputfile etc.) that main()
 #     reads at runtime.
 #   * fertilizer_scaling_isimip4_settings.R defines the isimip4_* constants
@@ -58,7 +58,7 @@ tests_slow <- list.files("tests/testthat-slow", pattern = "^test-.*\\.R$", full.
 #     env) puts it in env first, where its later test-file source() can't
 #     dislodge it from env-rooted lookups.
 slow_bootstrap <- c(
-  "fertilizer_scaling_settings.R",
+  "fertilizer_scaling_isimip3b_settings.R",
   "fertilizer_scaling_isimip4_settings.R",
   "tools/diagnostics_png_harness.R"
 )

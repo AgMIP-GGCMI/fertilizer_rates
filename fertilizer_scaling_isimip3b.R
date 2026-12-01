@@ -6,7 +6,7 @@
 #   Scale gridded fertilizer application rates from year 2000 baseline
 #   to time series data (1850-2100). Production uses the lambda method; a
 #   relative-change method is also implemented. Which methods run is set by
-#   scaling_methods in fertilizer_scaling_settings.R (production: lambda only).
+#   scaling_methods in fertilizer_scaling_isimip3b_settings.R (production: lambda only).
 #
 # Input:
 #   - Spatial patterns: 5 arcmin resolution fertilizer rates for year 2000
@@ -66,7 +66,7 @@
 # and the "Usage" section of README.md.
 
 # Libraries, paths, crop mappings, scenario lists, base_year — see file.
-source("fertilizer_scaling_settings.R")
+source("fertilizer_scaling_isimip3b_settings.R")
 
 # ============================================================================
 # Load function definitions (extracted to a separate file to keep this script

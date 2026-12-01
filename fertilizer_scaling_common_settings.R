@@ -1,7 +1,7 @@
 # ============================================================================
 # Settings shared by the ISIMIP3b and ISIMIP4 scripts
 # ============================================================================
-# Sourced by fertilizer_scaling_settings.R (ISIMIP3b) and
+# Sourced by fertilizer_scaling_isimip3b_settings.R (ISIMIP3b) and
 # fertilizer_scaling_isimip4_settings.R (ISIMIP4). Side-effect-light:
 # library() loads and assignments only.
 # ============================================================================

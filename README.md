@@ -14,7 +14,7 @@ The rounds differ in their inputs, base year and runs:
 | | ISIMIP3b (group III) | ISIMIP4a/4b (groups I and II) |
 | --- | --- | --- |
 | Entry script | `fertilizer_scaling_isimip3b.R` | `fertilizer_scaling_isimip4.R` |
-| Settings file | [fertilizer_scaling_settings.R](fertilizer_scaling_settings.R) | [fertilizer_scaling_isimip4_settings.R](fertilizer_scaling_isimip4_settings.R) |
+| Settings file | [fertilizer_scaling_isimip3b_settings.R](fertilizer_scaling_isimip3b_settings.R) | [fertilizer_scaling_isimip4_settings.R](fertilizer_scaling_isimip4_settings.R) |
 | Spatial baseline | Mueller et al. year-2000 sub-national application rates at 5 arc-minutes, aggregated to 0.5° by an unweighted mean | NPKGRIDS v1.08 2020 N application rates at 0.05°, aggregated to 0.5° by a mean weighted by CROPGRIDS v1.08 harvested area (see [ISIMIP4](#isimip4-groups-i-and-ii)) |
 | Time series | ISIMIP3b `n-fertilizer-5crops` files (variables `fertl_c3ann` etc. in the histsoc file, `c3ann_fertl` etc. in the future files) | ISIMIP4a or ISIMIP4b `n-fertilizer-5crops` 30arcmin files (variables `c3ann_fertl` etc.) |
 | Base year | 2000 | 2020 |
@@ -67,7 +67,7 @@ By default the ISIMIP3b script reads its inputs from, and writes its outputs to,
 
 ## ISIMIP3b (group III)
 
-`fertilizer_scaling_isimip3b.R`, configured by [fertilizer_scaling_settings.R](fertilizer_scaling_settings.R).
+`fertilizer_scaling_isimip3b.R`, configured by [fertilizer_scaling_isimip3b_settings.R](fertilizer_scaling_isimip3b_settings.R).
 
 ### Running one job
 
@@ -92,7 +92,7 @@ Rscript fertilizer_scaling_isimip3b.R mai ssp585 image gfdl-esm4
 
 Only the argument count and `crop` are checked up front. A mistyped scenario, IAM, or GCM prints `Time series file does not exist: <path>`, writes nothing, and still exits with status 0, so a SLURM task with a typo looks successful. Check the output for `does not exist` lines (see [Missing inputs](DEVELOPMENT.md#missing-inputs)). The ISIMIP4 script stops with an error instead (see [Running one ISIMIP4 job](#running-one-isimip4-job)).
 
-Which scaling methods run is set by `scaling_methods` in [fertilizer_scaling_settings.R](fertilizer_scaling_settings.R). It is set to `"lambda"` only (the production configuration), so only `lambda/` outputs are written; set it to `c("relative", "lambda")` to also get `relative/` outputs and the relative-vs-lambda comparison PDF. It has no effect on the ISIMIP4 script, which reads `isimip4_scaling_methods`.
+Which scaling methods run is set by `scaling_methods` in [fertilizer_scaling_isimip3b_settings.R](fertilizer_scaling_isimip3b_settings.R). It is set to `"lambda"` only (the production configuration), so only `lambda/` outputs are written; set it to `c("relative", "lambda")` to also get `relative/` outputs and the relative-vs-lambda comparison PDF. It has no effect on the ISIMIP4 script, which reads `isimip4_scaling_methods`.
 
 ### Outputs
 

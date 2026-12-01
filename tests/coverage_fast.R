@@ -33,7 +33,7 @@ if (!requireNamespace("covr", quietly = TRUE)) {
 
 source_files <- c(
   "fertilizer_scaling_common_settings.R",
-  "fertilizer_scaling_settings.R",
+  "fertilizer_scaling_isimip3b_settings.R",
   "fertilizer_scaling_isimip4_settings.R",
   "fertilizer_scaling_isimip4_functions.R",
   "fertilizer_scaling_plot_diagnostics_functions.R",
