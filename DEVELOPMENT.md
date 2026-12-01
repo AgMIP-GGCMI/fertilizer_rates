@@ -166,7 +166,7 @@ To skip the slow tests during rapid iteration:
 
 ### Test input data
 
-Only the PNG regression tests (`tests/testthat-slow/test-isimip3b_png_regression.R`, and `tests/testthat-slow/test-isimip4_png_regression.R`, described below) and the ISIMIP4 real-data checks (`tests/testthat-slow/test-isimip4_real_data.R`, described below) need real input data. Everything else — all of `tests/testthat/` plus `tests/testthat-slow/test-main_full_runs.R` — uses in-memory arrays or tiny synthetic NetCDFs written to temporary directories.
+Only the PNG regression tests (`tests/testthat-slow/test-isimip3b_png_regression.R`, and `tests/testthat-slow/test-isimip4_png_regression.R`, described below) and the ISIMIP4 real-data checks (`tests/testthat-slow/test-isimip4_real_data.R`, described below) need real input data. Everything else — all of `tests/testthat/` plus `tests/testthat-slow/test-main_isimip3b_full_runs.R` — uses in-memory arrays or tiny synthetic NetCDFs written to temporary directories.
 
 The ISIMIP3b PNG regression tests run `main()` on real inputs, found through `FERT_BASE_PATH_5MIN` and `FERT_BASE_PATH_TIMESERIES` as described in [Input data and paths](#input-data-and-paths). (Their outputs go to a temporary directory whatever `FERT_OUTPUT_BASE_PATH` says.) With the `.Renviron` shown there, they need:
 

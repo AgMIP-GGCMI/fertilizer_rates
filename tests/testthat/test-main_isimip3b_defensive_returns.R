@@ -1,4 +1,4 @@
-# tests/testthat/test-main_defensive_returns.R
+# tests/testthat/test-main_isimip3b_defensive_returns.R
 #
 # Covers main()'s handling of missing inputs.
 #

@@ -1,4 +1,4 @@
-# tests/testthat-slow/test-main_full_runs.R
+# tests/testthat-slow/test-main_isimip3b_full_runs.R
 #
 # End-to-end main() runs that exercise branches reachable only by
 # completing the workflow. aggregate_to_halfdegree is mocked to a
