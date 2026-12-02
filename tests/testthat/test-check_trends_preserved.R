@@ -1,4 +1,4 @@
-# Tests for check_trends_preserved() in fertilizer_scaling_functions.R.
+# Tests for check_trends_preserved() in fertilizer_scaling_common_functions.R.
 
 # Helper: build a [nlon, nlat, ntime] array where every cell's trend equals
 # the given generator applied to t.

@@ -2,7 +2,7 @@
 #
 # Covers the two file-existence early-returns at the top of
 # compare_relative_lambda() ("Relative file not found" and "Lambda file not found" checks in
-# fertilizer_scaling_functions.R).
+# fertilizer_scaling_isimip3b_functions.R).
 
 test_that("compare_relative_lambda returns early when relative file is missing", {
   tmp <- withr::local_tempdir()

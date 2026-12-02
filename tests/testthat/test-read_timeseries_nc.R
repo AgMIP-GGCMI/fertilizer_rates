@@ -1,5 +1,5 @@
 # Tests for read_timeseries_nc() and mask_fill_values() in
-# fertilizer_scaling_functions.R.
+# fertilizer_scaling_common_functions.R.
 
 make_desc_lat_ts <- function(path, nyears = 4, missval = 1e20, data = NULL) {
   lon <- seq(-179.75, by = 0.5, length.out = 3)

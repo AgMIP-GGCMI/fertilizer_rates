@@ -1,0 +1,48 @@
+#!/bin/bash
+
+# ISIMIP4a/4b fertilizer scaling: 15 crops x 4 runs = 60 array tasks.
+# Create logs/ in the submit directory before sbatch (the log paths below are relative to it).
+# Export FERT4_NPKGRIDS_PATH, FERT4_CROPGRIDS_PATH, FERT4_ISIMIP4A_PATH, FERT4_ISIMIP4B_PATH, and FERT4_OUTPUT_BASE_PATH before sbatch: the job runs Rscript --vanilla, which skips .Renviron.
+
+#SBATCH --job-name=fert4_scaling
+#SBATCH --output=logs/fert4_%A_%a.out
+#SBATCH --error=logs/fert4_%A_%a.err
+#SBATCH --time=01:00:00
+#SBATCH --qos=standby
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=1
+# TODO: confirm the account
+#SBATCH --account=macmit
+#SBATCH --mail-type=END,FAIL
+#SBATCH --array=0-59%60
+
+set -eo pipefail
+
+SCRIPT_DIR="/TODO/path/to/fertilizer_rates"  # TODO: set the PIK checkout path
+
+# Checked here, before slurm_run_task.sh enables `set -u` and loads modules.
+for v in FERT4_NPKGRIDS_PATH FERT4_CROPGRIDS_PATH FERT4_ISIMIP4A_PATH FERT4_ISIMIP4B_PATH FERT4_OUTPUT_BASE_PATH; do
+  if [[ -z "${!v:-}" ]]; then echo "ERROR: $v must be exported before sbatch"; exit 5; fi
+done
+
+# Full matrix: 15 crops x 4 runs = 60 jobs.
+crops=(swh wwh mai ri1 ri2 soy mil sor pea sgb cas rap sun nut sgc)
+runs=(4a-histsoc 4b-histsoc 4b-ssp1vlsoc-noadapt 4b-ssp3hsoc-noadapt)  # must list the same names as isimip4_runs in fertilizer_scaling_isimip4_settings.R
+
+declare -a TASKS
+for crop in "${crops[@]}"; do
+  for run in "${runs[@]}"; do
+    TASKS+=("$crop $run")
+  done
+done
+
+ENTRY_SCRIPT=fertilizer_scaling_isimip4.R
+EXPECTED_TASKS=60
+
+# The shared job body (module load, task checks, R call) is in slurm_run_task.sh.
+if [[ ! -f "$SCRIPT_DIR/slurm_run_task.sh" ]]; then
+  echo "ERROR: slurm_run_task.sh not found in working directory: $SCRIPT_DIR"
+  exit 4
+fi
+
+source "$SCRIPT_DIR/slurm_run_task.sh"

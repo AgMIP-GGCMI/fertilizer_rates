@@ -2,9 +2,12 @@
 # ============================================================================
 # accept_diagnostics_baseline.R
 # ============================================================================
-# Accept the current tests/testthat-slow/_snaps/plot_diagnostics_regression/ PNG snapshots as the new
-# baseline. Run after intentionally changing diagnostic output. Can be
-# invoked from any working directory — the repo root is resolved from
+# Accept the current PNG snapshots in tests/testthat-slow/_snaps/<name>/ as
+# the new baseline. Run after intentionally changing diagnostic output, with
+# the snapshot directory name as the required argument:
+#   Rscript tools/accept_diagnostics_baseline.R isimip3b_png_regression   # ISIMIP3b
+#   Rscript tools/accept_diagnostics_baseline.R isimip4_png_regression    # ISIMIP4
+# Can be invoked from any working directory — the repo root is resolved from
 # the script's own path.
 # ============================================================================
 
@@ -16,5 +19,12 @@ repo_root <- if (length(file_arg) == 1) {
   dirname(getwd())
 }
 
+args <- commandArgs(trailingOnly = TRUE)
+if (length(args) != 1) {
+  stop("Usage: Rscript tools/accept_diagnostics_baseline.R <snapshot directory name>, ",
+       "e.g. isimip3b_png_regression (ISIMIP3b) or isimip4_png_regression (ISIMIP4)",
+       call. = FALSE)
+}
+
 library(testthat)
-testthat::snapshot_accept("plot_diagnostics_regression/", path = file.path(repo_root, "tests", "testthat-slow"))
+testthat::snapshot_accept(paste0(args[1], "/"), path = file.path(repo_root, "tests", "testthat-slow"))

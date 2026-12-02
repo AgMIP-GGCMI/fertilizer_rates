@@ -1,8 +1,8 @@
 # Minimal mocking helper for a script-based R project.
 #
 # testthat's local_mocked_bindings() requires pkgload and only works inside
-# loaded packages. This project sources fertilizer_scaling_functions.R via
-# tests/testthat/setup.R, so its functions live in the same environment as
+# loaded packages. This project sources the functions files via
+# tests/testthat/setup.R, so their functions live in the same environment as
 # the test files. This helper temporarily rebinds names there and restores
 # them on test exit.
 #

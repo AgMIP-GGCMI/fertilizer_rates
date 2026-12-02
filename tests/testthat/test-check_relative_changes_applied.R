@@ -1,4 +1,4 @@
-# Tests for check_relative_changes_applied() in fertilizer_scaling_functions.R.
+# Tests for check_relative_changes_applied() in fertilizer_scaling_common_functions.R.
 
 # Helper to build a fixture where all cells have a full valid time series.
 .make_full_fixture <- function(ntime = 12) {
