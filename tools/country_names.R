@@ -46,48 +46,75 @@
   x
 }
 
+# code and short name out of the text of one entry (" 107 - KZ, KAZ; 398:
+# Kazakhstan > Kazakhstan Republic "); NULL when it holds no name. The list is
+# padded to a fixed width per entry, so runs of spaces go first and the entry
+# fits one line.
+.cn_entry_pair <- function(txt) {
+  txt <- trimws(gsub("[ ]{2,}", " ", txt))
+  code <- sub(" .*$", "", txt)
+  nm <- trimws(sub(" *>.*$", "", sub("^[^:]*: *", "", txt)))
+  if (!nzchar(code) || !nzchar(nm)) return(NULL)
+  c(code = code, name = .cn_utf8_undouble(nm))
+}
+
+# entry pairs -> named character vector of short names by grid value; the first
+# entry wins for a code that appears twice
+.cn_map <- function(pairs) {
+  pairs <- pairs[!vapply(pairs, is.null, logical(1))]
+  if (!length(pairs)) return(.cn_empty())
+  code <- vapply(pairs, function(p) p[["code"]], character(1))
+  nm <- vapply(pairs, function(p) p[["name"]], character(1))
+  first <- !duplicated(code)
+  stats::setNames(nm[first], code[first])
+}
+
 # Parses the body of a country list (" 107 - KZ, KAZ; 398: Kazakhstan > ...")
-# into a named character vector of short names keyed by the grid value. Works on
-# attribute text and on text recovered from the file's bytes alike.
+# into a named character vector of short names keyed by the grid value.
 .cn_parse_list <- function(txt) {
   txt <- paste0(txt, collapse = " ")
   if (!nzchar(txt)) return(.cn_empty())
-  # The list is padded to a fixed width per entry; collapsing the runs keeps an
-  # entry in one piece and puts the whole list on one line.
   txt <- gsub("[ ]{2,}", " ", txt)
   # gsub + a literal marker, not strsplit on a zero-width lookahead: the latter
   # would also cut inside the grid codes ("10" -> "1" + "0 - ...").
   marked <- gsub(paste0("(", .CN_ENTRY, ")"), "\n\\1\n", txt, perl = TRUE)
   parts <- strsplit(marked, "\n", fixed = TRUE)[[1]]
   parts <- parts[grepl(paste0("^(", .CN_ENTRY, ")$"), parts, perl = TRUE)]
-  if (!length(parts)) return(.cn_empty())
-  code <- sub(" .*$", "", parts)
-  nm <- trimws(sub(" *>.*$", "", sub("^[^:]*: *", "", parts)))
-  keep <- nzchar(nm)
-  code <- code[keep]
-  nm <- .cn_utf8_undouble(nm[keep])
-  first <- !duplicated(code)
-  stats::setNames(nm[first], code[first])
+  .cn_map(lapply(parts, .cn_entry_pair))
 }
 
-# Reads the country list from the file's bytes: everything printable (7-bit and
-# the 8-bit bytes of the UTF-8 names) is kept, the structural bytes HDF5 puts
-# around the chunks that hold the attribute become spaces. Deliberately a raw
-# read of a netCDF file, for label text ncdf4 will not return; a future file
-# whose attribute is stored differently simply yields no names.
+# Reads the country list from the file's bytes. The search runs on an ASCII twin
+# of the file: every byte that is not printable ASCII becomes a space, byte for
+# byte, so the twin is the same length and a position in it is the same position
+# in the file. Matching on the twin keeps the structural bytes HDF5 puts around
+# the attribute out of the regex and out of any text decoding; the bytes behind
+# one match are decoded on their own, as the UTF-8 text they are. Whole-file
+# text conversion would instead put the netCDF's non-UTF-8 bytes in front of
+# iconv and the regexes as one string, which either fails outright or corrupts
+# the names, and no name survives either. Deliberately a raw read of a netCDF
+# file, for label text ncdf4 will not return; a future file whose attribute is
+# stored differently simply yields no names, and one unreadable entry costs only
+# its own label.
 .cn_from_bytes <- function(path) {
   scan <- function() {
     size <- file.info(path)$size
-    if (is.na(size) || size < 1e3) return(.cn_empty())
+    if (is.na(size) || size < 1e3 || size > 5e8) return(.cn_empty())
     b <- readBin(path, what = "raw", n = size)
     if (!length(b)) return(.cn_empty())
-    v <- as.integer(b)
-    v[!(v >= 32L & v <= 126L) & v < 128L] <- 32L
-    txt <- rawToChar(as.raw(v))                 # no NUL bytes left at this point
-    Encoding(txt) <- "unknown"
-    # byte sequences that are not UTF-8 (compressed HDF5 blocks) become spaces
-    txt <- iconv(txt, from = "UTF-8", to = "UTF-8", sub = " ")
-    if (is.na(txt)) .cn_empty() else .cn_parse_list(txt)
+    a <- as.integer(b)
+    a[a < 32L | a > 126L] <- 32L
+    twin <- rawToChar(as.raw(a))
+    at <- gregexpr(paste0("(", .CN_ENTRY, ")"), twin, perl = TRUE)[[1]]
+    if (!length(at) || at[1] < 0) return(.cn_empty())
+    len <- attr(at, "match.length")
+    # one entry at a time: an entry that is not valid UTF-8 drops out instead of
+    # taking the list with it
+    one <- function(i) tryCatch({
+      txt <- rawToChar(b[seq.int(at[i], length.out = len[i])])
+      Encoding(txt) <- "UTF-8"          # ASCII entries are unaffected by this
+      .cn_entry_pair(txt)
+    }, error = function(e) NULL, warning = function(w) NULL)
+    .cn_map(lapply(seq_along(at), one))
   }
   tryCatch(scan(), error = function(e) {
     message("country names: reading ", path, " as bytes failed (",
