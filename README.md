@@ -1,6 +1,6 @@
 # christoph_fert_scripts
 
-R scripts that prepare gridded nitrogen-fertilizer application rates for the agriculture sector of the [Inter-Sectoral Impacts Model Intercomparison Project (ISIMIP)](https://www.isimip.org/), for two rounds: ISIMIP3b (group III) and ISIMIP4a/4b (groups I and II).
+R scripts that prepare gridded nitrogen-fertilizer application rates for the agriculture sector of the [Inter-Sectoral Impacts Model Intercomparison Project (ISIMIP)](https://www.isimip.org/), for two rounds: ISIMIP3b (group III) and ISIMIP4a/4b (groups I and II). The repository also builds the [NPKGRIDS gap-filled 0.5° N fertilizer product for AgMIP-GGCMI phase 4](#npkgrids-gap-filled-05-n-fertilizer-product-ggcmi-phase-4), which is the gap-filled NPKGRIDS baseline that ISIMIP4 is meant to switch to (see [Known limitations](#known-limitations)).
 
 ## What this does
 
@@ -58,14 +58,232 @@ Rscript -e 'renv::restore()'
 The lockfile also covers the dev and test tools (covr, lintr, DT, shiny, diffviewer, and their dependencies), and some locked versions are archived CRAN releases that need a source build (e.g. `fields` needs gfortran). If you only run the scripts, restore just what they load:
 
 ```bash
-Rscript -e 'renv::restore(packages = c("ncdf4", "fields", "abind", "MASS", "testthat"))'
+Rscript -e 'renv::restore(packages = c("ncdf4", "fields", "maps", "jsonlite", "abind", "MASS", "testthat"))'
 ```
 
 Alternatively, use the devcontainer described in [DEVELOPMENT.md](DEVELOPMENT.md), which provides the packages (restored from `renv.lock`), or set `RENV_CONFIG_AUTOLOADER_ENABLED=FALSE` to skip renv and use your own library, as `slurm_run_task.sh` (the job body both SLURM job scripts source) does.
 
+Of the packages above, the NPKGRIDS pipeline loads `ncdf4`, `fields`, `maps`, and `jsonlite` (`maps` for the report maps, `jsonlite` for the `data.json` provenance files); `abind` and `MASS` belong to the scaling scripts.
+
 ### Input and output locations
 
-By default the ISIMIP3b script reads its inputs from, and writes its outputs to, fixed paths on the PIK cluster (the `FERT_*` variables). The ISIMIP4 script's defaults are paths under `./data/`, relative to the repo root (the `FERT4_*` variables: `FERT4_NPKGRIDS_PATH`, `FERT4_CROPGRIDS_PATH`, `FERT4_ISIMIP4A_PATH`, `FERT4_ISIMIP4B_PATH`, and `FERT4_OUTPUT_BASE_PATH`); its PIK locations are not known yet. To point either script at other copies, set the variables in a `.Renviron` file — see [Input data and paths](DEVELOPMENT.md#input-data-and-paths), which also gives the expected layout under `data/`. The SLURM jobs skip `.Renviron`; see each round's production sweep.
+By default the ISIMIP3b script reads its inputs from, and writes its outputs to, fixed paths on the PIK cluster (the `FERT_*` variables). The ISIMIP4 script's defaults are paths under `./data/`, relative to the repo root (the `FERT4_*` variables: `FERT4_NPKGRIDS_PATH`, `FERT4_CROPGRIDS_PATH`, `FERT4_ISIMIP4A_PATH`, `FERT4_ISIMIP4B_PATH`, and `FERT4_OUTPUT_BASE_PATH`); its PIK locations are not known yet. To point either script at other copies, set the variables in a `.Renviron` file — see [Input data and paths](DEVELOPMENT.md#input-data-and-paths), which also gives the expected layout under `data/`. The SLURM jobs skip `.Renviron`; see each round's production sweep. The NPKGRIDS pipeline has its own locations, in `npkgrids_pipeline_settings.R`, each overridable through the matching `NPKGRIDS_*_DIR` variable (see [Configuration](#configuration)).
+
+## NPKGRIDS gap-filled 0.5° N fertilizer product (GGCMI phase 4)
+
+Per-crop 0.5° nitrogen application-rate fields (`Nrate`, kg N/ha on harvested
+area) for the 13 NPKGRIDS crops behind the 15 GGCMI crops, ready for GGCMI
+phase 4. The product is **N-only**; P2O5/K2O are out of scope. The 15 GGCMI
+crops map onto these 13 (`swh` and `wwh` share `wheat`, `ri1` and `ri2` share
+`rice`), so one file covers both wheat crops and both rice crops.
+
+The pipeline turns the raw 0.05° NPKGRIDS rates (Nguyen et al. 2024) and
+CROPGRIDS areas (Tang et al. 2024) into `NPKGRIDS_0p5deg_gapfilled_<crop>.nc`
+files that carry a rate on **all land**:
+
+```
+download  ->  aggregate 0.5°  ->  flag suspect low rates (report only)  ->
+omit low quality + gap-fill  ->  verify  ->  final report
+```
+
+| stage | script | output |
+|---|---|---|
+| download | `download_nguyen_2024_npkgrids.R`, `download_tang_2024_CROPGRIDS.R` | raw 0.05° `.nc` trees + `data.json` provenance |
+| aggregate | `aggregate_npkgrids_0p5deg.R` | `AGG_DIR/NPKGRIDS_0p5deg_<crop>.nc` |
+| flag suspects | `tools/identify_too_low.R` | per-crop quality report + suspect low populations (`suspects.rds`), reported only |
+| gap-fill | `gapfill_npkgrids_0p5deg.R` | `GAP_DIR/NPKGRIDS_0p5deg_gapfilled_<crop>.nc` |
+| verify | `tools/check_npkgrids_aggregation.R` | per-crop report PDF + 2×2 maps in `PLOT_DIR` |
+| report | `tools/report_npkgrids_product.R` | final product report (PDF + CSVs) in `REPORT_DIR` |
+
+Run everything end to end with `source("run_pipeline.R")` (per-stage switches
+at the top); each stage can also be sourced on its own. Every stage takes its
+settings from the shared configuration file rather than from arguments;
+command-line arguments are the scaling scripts' style (see [Running one
+job](#running-one-job)).
+
+### Configuration
+
+All steps share **`npkgrids_pipeline_settings.R`** — edit it once and the whole
+pipeline follows:
+
+- data locations (`NPKGRIDS_DIR`, `CROPGRIDS_DIR`, `AGG_DIR`, `GAP_DIR`,
+  `PLOT_DIR`, `QUALSET_DIR`, `REPORT_DIR`), each overridable via the matching
+  `NPKGRIDS_*_DIR` environment variable (e.g. in `.Renviron`);
+- crop list `CROPS <- "ggcmi"` (preset; also `"all"` or an explicit vector —
+  GGCMI is the default everywhere);
+- nutrient (N), harvested-area weight, aggregation factor, reference year;
+- the parameters of the low-population test that flags suspect rates for the
+  report (`SUSPECT_GAP_*`, `SUSPECT_TAIL_SHARE`, `SUSPECT_BODY_SHARE`
+  for separation, `SUSPECT_FENCE_K` for extremity, `SUSPECT_TAIL_RATE` for the
+  descriptive tail). They influence the report only, never a product value.
+
+### Download the data
+
+`download_nguyen_2024_npkgrids.R` (NPKGRIDS v1.08, figshare
+doi:10.6084/m9.figshare.24616050) and `download_tang_2024_CROPGRIDS.R`
+(CROPGRIDS v1.08, figshare doi:10.6084/m9.figshare.22491997) fetch the crop
+NetCDF archives and country mask, verify figshare md5 checksums, unzip into
+per-archive subfolders, and write `data.json` provenance files that describe the
+**download itself**: the figshare record (DOI, citation, license, per-file md5),
+this run's checksum outcome per file, and a header-level check of what arrived —
+how many NetCDF files, which files contain each expected variable, and the grid
+(dimensions, resolution, lon/lat range) read from a crop file. They say nothing
+about the processing below, which is documented here and in the metadata the
+product files carry. Re-running skips files that are already present with a
+matching checksum, so the download stage is cheap to keep in the pipeline.
+`data.json` is fully generated and is rewritten on each run (`FORCE_JSON <-
+FALSE` keeps an existing file); should it hold a section the script does not
+generate, the rewrite reports that instead of dropping it silently.
+
+### Aggregation to 0.5°
+
+`aggregate_npkgrids_0p5deg.R` computes, per crop and per 0.5° cell (a 10×10
+group of native 0.05° cells), the harvested-area-weighted mean rate
+(`rate_out = Σ rate·area / Σ area`, NA where the cell has no growing area —
+mass-conserving) plus `harvarea`, the harvested area summed over the cell.
+`load_npkgrids_base_rate()` in the ISIMIP4 script applies the same weighted
+mean where there is harvested area, but falls back to the unweighted mean of
+the cell's valid sub-cell rates where there is none; here such a cell stays NA
+at this stage and gets a national or global value from the gap-fill instead.
+
+### Step 1: Omitting low-quality data
+
+NPKGRIDS attaches source and quality metadata to every cell (`Nset`, `Nqual`);
+the codes are documented in `tools/identify_too_low.R`'s header (sources 1–9
+are data-backed, 10 = NEIGHBOR and 11 = CROPGROUP are NPKGRIDS' own
+gap-fills). NPKGRIDS' self-fills are **low quality and never enter our
+product**; the rules live in `gapfill_npkgrids_0p5deg.R`:
+
+- **Own values are data-backed only.** A 0.5° cell's own value
+  (`gapfill_level 0`) is the CROPGRIDS-area-weighted mean of its data-backed
+  native 0.05° cells (`Nset` 1–9) — a single data-backed native cell is
+  enough, no area minimum.
+- **Self-fill-only cells are omitted.** If a cell's NPKGRIDS rate rests
+  only on its own neighbour/crop-group fills, the value is omitted
+  (`gapfill_level 3`) and our national/global fill is used instead.
+
+`tools/diag_qual_set.R` reports the raw `Nqual`/`Nset` flags per crop ×
+country (CSVs + scatter PDF in `QUALSET_DIR`) as the audit trail behind these
+choices.
+
+### Step 2: Flagging suspect low rates (reported, not removed)
+
+NPKGRIDS derives its rates from national and subnational statistics and
+spatializes them onto crop area: the tabulated sources (`Nset` 2/3/4) are
+spread following the within-country pattern of the Mueller et al. fertilizer
+maps (paper Eq. 7), and `Nset` 1 cells come from that map itself, whose own
+totals are ~2000-vintage statistics spatialized on Monfreda masks. A country of
+several million cropped hectares at 3 kg N/ha can therefore be either an
+artefact of that spatialization or genuinely low-input agriculture, and nothing
+available here separates the two:
+
+- **`Nqual` cannot.** It is `(Qk + Q_FAO + Q_IFA)/3` with
+  `Q_x = 1 − min(1, |M − M_x|/M_x)` (paper Eq. 15–16): an *absolute* deviation
+  of a country's total from the FAO/IFA totals, so it carries no direction, and
+  it is defined per country and nutrient — the same value for every crop grown
+  there. It can say that a country total disagrees with the official statistics;
+  it cannot say in which direction, nor for which crop.
+- **A distribution test cannot.** Any threshold rule fixes the *position* of a
+  boundary, never the *mass* beyond it: quartile, fence and MAD rules all
+  relocate the line, none bounds `P(X < t)`, so "the area beyond it is a rare
+  outlier" is not a conclusion available from this data.
+- **Replacing the value is the larger error.** The only substitutes here are the
+  national or global mean, which are not low-input numbers by construction:
+  putting a cropped-area world mean (~100 kg N/ha) on land whose own value is
+  3 kg N/ha invents a 30-fold increase rather than correcting a suspect one.
+
+The stage therefore **names and sizes** low populations, and
+`gapfill_npkgrids_0p5deg.R` keeps every data-backed value it is given. What it
+reports per crop (`tools/identify_too_low.R`; sections A–F describe the
+distribution, the SUSPECT section runs the two tests, `GAP_DIR/suspects.rds`
+carries the threshold, the countries that hold the area under it and their own
+means, and the product area below it):
+
+> a low population is named when it is **both separated and extreme** on the
+> crop's own data-backed rates:
+>
+> 1. **separated**: bin the rates into `SUSPECT_GAP_BIN` (5 kg N/ha) bins and take
+>    the lower edge of the first band of `SUSPECT_GAP_BINS` consecutive near-empty
+>    bins (each holding < `SUSPECT_GAP_SHARE` of the crop's area) that separates a
+>    material tail (≥ `SUSPECT_TAIL_SHARE` below the band) from the main
+>    distribution (≥ `SUSPECT_BODY_SHARE` above it).
+> 2. **extreme**: that edge must lie below the crop's own lower fence,
+>    `Q1 − SUSPECT_FENCE_K · IQR` of the **area-weighted log rates** (Tukey).
+>
+> The second test is what keeps genuinely low-input crops off the list: a pile
+> that reaches up to the fence is not named, however separated it is. A crop
+> whose area rises continuously from zero passes neither test, so nothing is
+> named for it — the N fixers come out that way by evidence, without any
+> crop-specific rule. Neither test bounds how much area a named population
+> covers, so the covered share is printed as a measurement rather than held to
+> an assumed outlier rate.
+
+What could settle a country one way or the other is its national fertilizer N
+total: our Σ(area × rate) against FAOSTAT RFN or IFASTAT says whether that
+country's total is too low, and the repair would then be a documented national
+rescale (multiply that country's cells by the ratio), not a global-mean
+overwrite. Fetching those totals is outside this pipeline.
+
+### Step 3: Gap-filling
+
+`gapfill_npkgrids_0p5deg.R` gives every land cell a value and records how, per
+cell, in the output variable `gapfill_level`:
+
+| level | meaning |
+|---|---|
+| 0 | own value: area-weighted mean of the cell's data-backed (`Nset` 1–9) native 0.05° cells |
+| 1 | national mean over that country's own data-backed cells (the cell was empty) |
+| 2 | global mean (the cell was empty and the country has no own data for the crop, or the mask has no country there) |
+| 3 | omitted, low quality: cell rate was NPKGRIDS self-fill only (`Nset` 10/11) → replaced by the level 1/2 fill |
+
+Omission is limited to cells that hold no own information at all (level 3):
+those contain NPKGRIDS' own interpolation, so nothing measured is lost by
+filling them. A data-backed value is never discarded.
+
+The 0.5° country mask (modal country per 0.5° cell) is cached in
+`GAP_DIR/country_mask_0p5deg.rds`. Country names come from that same mask file,
+which carries its code list in a global attribute: `tools/country_names.R` reads
+it (ncdf4 returns that one attribute as NULL, so it is taken from the file's own
+bytes) and caches it as `GAP_DIR/country_codes.csv`. Without names, the reports
+list cells as `country <code>`; no product value depends on the list.
+
+### Final report
+
+`tools/report_npkgrids_product.R` assembles the pipeline evidence into one
+package in `REPORT_DIR`:
+
+- **`NPKGRIDS_phase4_report.pdf`** — an overview text page; a charts page
+  (native crop area by `Nset` quality, grown area by gap-fill reason);
+  **immediately after the charts, a quality + suspect table** (per crop: area,
+  data-backed %, Nqual, tail %, the area of the named pile, Q1, the crop's
+  fence, the suspect threshold and the product area under it) **and the per-crop
+  justifications**, naming the countries that hold the suspect area with their
+  own means and stating that those values are kept; then per crop two pages:
+  maps (original product, final product on the same colour scale,
+  final − original, gap-fill level map) and a text page stating that crop's
+  suspect status, the gap-fill reasons per level, the countries per reason
+  (named from the mask file's own country list, see above), and a
+  final-vs-original comparison on the original crop cells (area-weighted mean,
+  quantiles, total N, cells).
+- **`level_accounting.csv`** — cells and grown area per gap-fill level × crop.
+- **`quality_overview.csv`** — per-crop quality metrics, the low-population test
+  result (quartiles, fence, named threshold, area under it) and the
+  justifications.
+
+The report reads the stage summaries that the identify and gap-fill stages
+write next to the products (`GAP_DIR/quality_summary.rds`,
+`GAP_DIR/suspects.rds`, `GAP_DIR/gapfill_summary.rds`); the level statistics
+always come from the product files themselves, and sections whose summary is
+missing are skipped with a note in the PDF. Because the products depend on no
+identification result, a report can never disagree with the product it describes.
+
+### Verification and box diagnostics
+
+`tools/check_npkgrids_aggregation.R` writes a per-crop PDF: mass conservation
+(native vs aggregated), range checks, level accounting (every grown cell must
+be level 0 or 3) and 2×2 maps (native / aggregated / gap-filled). For
+cell-level debugging in a lon/lat box, edit the settings at the top of
+`tools/diag_box.R` and source it.
 
 ## ISIMIP3b (group III)
 
@@ -193,13 +411,13 @@ The `/TODO/...` values are placeholders for the cluster paths. The job runs `Rsc
 
 ### Known limitations
 
-The ISIMIP4 inputs are not gap-filled yet. Christoph's gap-filling will fill both: NPKGRIDS rates where CROPGRIDS has no harvested area, and ISIMIP's 5-crop-type series where they are NA. Until the filled files replace the current ones:
+The gap-filled baseline ISIMIP4 waits for is half ready. The NPKGRIDS half exists now: [the pipeline above](#npkgrids-gap-filled-05-n-fertilizer-product-ggcmi-phase-4) writes per-crop 0.5° N fields that carry a rate on all land, with the fill reason per cell in `gapfill_level`. ISIMIP's 5-crop-type series are still unfilled, so the scaled output stays NA wherever that series is NA. Until the filled NPKGRIDS fields replace the raw ones:
 
 - A 0.5° cell with no harvested area takes the unweighted mean of its sub-cells' rates; where that mean is 0, lambda gives it ISIMIP's raw series and relative leaves it NA.
 - Output is NA wherever ISIMIP's crop-type series is NA, which is most land without that crop type in LUH3. For maize in 2020 that is 30,853 of the 67,531 0.5° cells with NPKGRIDS land, 2,680 of them with maize in CROPGRIDS.
 - A few coastal cells with an ISIMIP value but no NPKGRIDS land stay NA (maize: 90).
 
-Switching to the filled files is a path change: point the `FERT4_*` variables at them.
+Switching the scaling script over to the filled fields is more than a path change: `load_npkgrids_base_rate()` reads each crop's two raw 0.05° files (`NPKGRIDSv1.08_%s.nc` and `CROPGRIDSv1.08_%s.nc`), requires them on one grid, and aggregates with `factor = 10`, while the gap-filled product is already 0.5° and carries its `harvarea` beside `Nrate`. It needs a loader branch for pre-aggregated input (`factor = 1`, both variables from `NPKGRIDS_0p5deg_gapfilled_<crop>.nc`).
 
 The PIK settings for the production sweep are placeholders until they are known: `SCRIPT_DIR` in `submit_fertilizer_scaling_isimip4.jcf` (`/TODO/path/to/fertilizer_rates`), the cluster paths for the five `FERT4_*` variables, and the account (`macmit`, unconfirmed).
 
