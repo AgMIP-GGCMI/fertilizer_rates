@@ -15,7 +15,9 @@
 # Every path can also be overridden through the environment (e.g. via
 # .Renviron) without editing this file. Only assignments and Sys.getenv() -
 # no side effects - so every step sources it fresh and a stale variable can
-# never survive in a long-lived R session.
+# never survive in a long-lived R session. At the end it sources
+# npkgrids_common_functions.R, so reading the settings also gives a step the
+# shared grid, mask and hand-off helpers (definitions only, likewise).
 # ============================================================================
 
 # ----------------------------------------------------------------------------
@@ -45,8 +47,15 @@ REPORT_DIR <- Sys.getenv("NPKGRIDS_REPORT_DIR",
 # suspects.rds          by tools/identify_too_low.R (suspect low populations)
 # gapfill_summary.rds   by gapfill_npkgrids_0p5deg.R (per-crop fill reasons)
 # read together by tools/report_npkgrids_product.R (final report)
+# Each is rewritten in full by its stage and carries the settings stamp of
+# npkgrids_common_functions.R, so a report never reads a superseded run's
+# figures without being told.
 QUALITY_SUMMARY_FILE <- file.path(GAP_DIR, "quality_summary.rds")
 GAPFILL_SUMMARY_FILE <- file.path(GAP_DIR, "gapfill_summary.rds")
+# cache of the 0.5 deg modal country-code grid that npk_country_mask() builds
+# from the CROPGRIDS Countries_<year>.nc file (shared: gap-fill, verification,
+# diagnostics)
+COUNTRY_MASK_FILE <- file.path(GAP_DIR, "country_mask_0p5deg.rds")
 # cache of the country code -> name list that the CROPGRIDS mask file carries
 # (tools/country_names.R reads it from there and writes it here)
 COUNTRY_CODES_FILE <- file.path(GAP_DIR, "country_codes.csv")
@@ -56,10 +65,15 @@ COUNTRY_CODES_FILE <- file.path(GAP_DIR, "country_codes.csv")
 # ----------------------------------------------------------------------------
 NUTRIENT  <- "N"          # the product is N-only; P2O5/K2O are out of scope
 NUTRIENTS <- c("N")       # nutrients to aggregate (only N is consumed below)
-WEIGHT_VAR <- "harvarea"  # CROPGRIDS weight ("harvarea" | "croparea")
+# CROPGRIDS weight variable ("harvarea" | "croparea"). Honoured by every stage:
+# it names the weight read from the raw files, the area variable each output
+# file writes, and the name every reader asks for.
+WEIGHT_VAR <- "harvarea"
 AGG_FACTOR <- 10          # native 0.05 deg -> 0.5 deg
 REFYEAR  <- 2020          # NPKGRIDS / CROPGRIDS vintage
-MISSVAL  <- 1e+20         # netCDF _FillValue for the written files
+# netCDF _FillValue for the written files. 1e+20 is the ISIMIP convention, so the
+# product keeps it whatever the choice for intermediate files.
+MISSVAL  <- 1e+20
 
 # Crops to process. Presets: "ggcmi" (the default; the 13 NPKGRIDS crop layers
 # behind the 15 GGCMI crops - swh/wwh both read 'wheat', ri1/ri2 both 'rice')
@@ -125,3 +139,18 @@ SUSPECT_BODY_SHARE <- 0.5
 # separated low piles (only 0 disables the fence, i.e. test 1 alone).
 SUSPECT_FENCE_K <- 1.5
 SUSPECT_FILE <- file.path(GAP_DIR, "suspects.rds")
+
+# ----------------------------------------------------------------------------
+# Shared helper functions (grid blocks, axis alignment, country mask, weighted
+# statistics, input-file discovery, stage hand-offs). Definitions only, so
+# sourcing them runs nothing; they read the variables above when CALLED.
+# ----------------------------------------------------------------------------
+.np_common <- "npkgrids_common_functions.R"
+if (exists(".np_cfg") && nzchar(.np_cfg <- as.character(get(".np_cfg"))))
+  .np_common <- file.path(dirname(.np_cfg), "npkgrids_common_functions.R")
+if (!file.exists(.np_common)) .np_common <- "npkgrids_common_functions.R"
+if (!file.exists(.np_common)) .np_common <- "../npkgrids_common_functions.R"
+if (!file.exists(.np_common))
+  stop("npkgrids_common_functions.R not found next to ",
+       "npkgrids_pipeline_settings.R - the repository checkout is incomplete")
+source(.np_common)

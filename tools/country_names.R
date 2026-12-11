@@ -5,6 +5,9 @@
 # global 'List of countries' attribute, one entry per country:
 #   " 107 - KZ, KAZ; 398: Kazakhstan > Kazakhstan Republic "
 #          ^grid value      ^m49 code     ^short name   ^full name
+# The GRID values are CROPGRIDS' own numbers, not the m49 codes in the same
+# entry: grid 27 is Brazil, whose m49 code is 76, while m49 27 is Bermuda. A
+# product cell must therefore be joined by this list, never as an m49 code.
 # ncdf4 hands that one attribute back as NULL (a ~13 kB string in an HDF5 heap),
 # so the list is recovered from the file's own bytes when needed and cached as a
 # CSV in GAP_DIR. Only report labels depend on it, so every route here is

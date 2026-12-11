@@ -88,28 +88,22 @@ if (!file.exists(.np_names))
   stop("tools/country_names.R not found - run from the repository root")
 source(.np_names)
 OUT_DIR <- QUALSET_DIR
-COUNTRY_CACHE <- file.path(GAP_DIR, "country_mask_0p5deg.rds")
 
 # the suspect threshold tools/identify_too_low.R named for the example crop of
-# this tool (wheat), drawn as a comparison line; NA when nothing was named
-.sus <- if (file.exists(SUSPECT_FILE))
-  tryCatch(readRDS(SUSPECT_FILE), error = function(e) NULL) else NULL
-MINMEAN <- if (!is.null(.sus$wheat$threshold) && is.finite(.sus$wheat$threshold))
-             .sus$wheat$threshold else NA_real_
+# this tool (wheat), drawn as a comparison line. NA when nothing was named -
+# a hand-off from before names nothing with 0, and 0 is not a threshold.
+.sus <- npk_read_rds(SUSPECT_FILE, "suspects.rds", quiet = TRUE)
+.thr <- if (is.null(.sus)) NULL else .sus$wheat$threshold
+MINMEAN <- if (length(.thr) == 1 && is.finite(.thr) && .thr > 0) .thr else NA_real_
 below_min <- function(v) !is.na(MINMEAN) & is.finite(v) & v < MINMEAN
-FACTOR  <- 10L                    # native 0.05 deg -> 0.5 deg
+FACTOR  <- AGG_FACTOR             # native 0.05 deg -> 0.5 deg, shared setting
 NUT_ALL <- c("N", "P2O5", "K2O")
 NSEL    <- intersect(NUTS, NUT_ALL)   # quality/set flags are per nutrient
 dir.create(OUT_DIR, recursive = TRUE, showWarnings = FALSE)
 
 # ------------------------------------------------------------------- helpers
-block_sum <- function(x, factor) {
-  nlon <- nrow(x) / factor
-  nlat <- ncol(x) / factor
-  rowSums(aperm(array(x, dim = c(factor, nlon, factor, nlat)),
-                c(2, 4, 1, 3)), dims = 2)
-}
-block_coord <- function(coord, factor) colMeans(matrix(coord, nrow = factor))
+# block_sum / block_coord / orient_lonlat / nearest_axis are shared: they come
+# from npkgrids_common_functions.R, sourced by the settings file.
 
 # The base pdf() fonts cover Latin-1 only, so any further character in a
 # country name would draw as a box and warn about an unknown glyph width.
@@ -181,35 +175,6 @@ place_labels <- function(x, y, labels, cex = 0.45, col = NULL, pts = NULL,
   invisible(TRUE)
 }
 
-orient_lonlat <- function(mat, lon, lat, label) {
-  nr <- nrow(mat); nc <- ncol(mat); nl <- length(lon); na <- length(lat)
-  if (nr == nl && nc == na) return(mat)
-  if (nr == na && nc == nl) {
-    message("orienting ", label, ": array was (lat,lon), transposing")
-    return(t(mat))
-  }
-  stop(sprintf("%s dim %dx%d incompatible with lon %d x lat %d",
-               label, nr, nc, nl, na))
-}
-
-# Nearest-index map from a target axis onto a source axis; robust to the 0..360
-# vs -180..180 longitude convention and to either latitude direction.
-nearest_axis <- function(target, source, wrap = FALSE) {
-  n <- length(source); ord <- order(source); s <- source[ord]
-  if (wrap) {
-    t2 <- target %% 360; s3 <- c(s - 360, s, s + 360)
-    p <- pmin(pmax(findInterval(t2, s3), 1L), length(s3) - 1L)
-    a <- s3[p]; b <- s3[p + 1L]
-    useB <- abs(b - t2) <= abs(a - t2)
-    k <- ifelse(useB, p + 1L, p)
-    ord[((k - 1L) %% n) + 1L]
-  } else {
-    p <- pmin(pmax(findInterval(target, s), 1L), n - 1L)
-    a <- s[p]; b <- s[p + 1L]
-    ord[ifelse(abs(b - target) <= abs(a - target), p + 1L, p)]
-  }
-}
-
 # Sums of a 0.5 deg field grouped by country id (gid: 1..ng, NA = not in a
 # country that grows the crop).
 group_sum <- function(field, gid, ng) {
@@ -217,12 +182,6 @@ group_sum <- function(field, gid, ng) {
   g <- as.integer(gid); g[is.na(g)] <- 0L
   out <- rowsum(matrix(v, ncol = 1), group = factor(g, levels = 0:ng))
   as.vector(out[-1L, , drop = TRUE])
-}
-
-crop_files <- function(dir, prefix) {
-  f <- list.files(dir, pattern = paste0(prefix, ".*[.]nc$"),
-                  full.names = TRUE, recursive = TRUE)
-  setNames(f, sub("[.]nc$", "", sub(paste0(".*", prefix), "", f)))
 }
 
 # Attribute text may contain non-ASCII bytes (e.g. "Cote d'Ivoire") and, when
@@ -257,11 +216,12 @@ set_labels <- function(nc, nut) {
 }
 
 # ---------------------------------------------------------------- input files
-npk_files <- crop_files(NPKGRIDS_DIR, "NPKGRIDSv[0-9.]+_")
-cat(sprintf("NPKGRIDS_DIR = %s -> %d crop files\n", NPKGRIDS_DIR, length(npk_files)))
-if (!length(npk_files))
-  stop("no NPKGRIDSv*.nc files found under ", NPKGRIDS_DIR,
-       " (NPKGRIDS_RAW_DIR=[", NPKGRIDS_DIR, "])")
+# one dataset version per raw directory (the one its data.json names), so the
+# rates, flags and areas assessed here are the ones the products were built from
+npk_files <- npk_crop_files(NPKGRIDS_DIR, "NPKGRIDS", "NPKGRIDS")
+cg_files  <- npk_crop_files(CROPGRIDS_DIR, "CROPGRIDS", "CROPGRIDS")
+cat(sprintf("NPKGRIDS_DIR = %s -> %d crop files (v%s)\n", NPKGRIDS_DIR,
+            length(npk_files), attr(npk_files, "version")))
 # Preset GGCMI_CROPS / "all" / explicit list come from the shared settings.
 crops <- if (any(CROPS == "all")) sort(names(npk_files)) else
   if (any(CROPS == "ggcmi")) GGCMI_CROPS else CROPS
@@ -279,9 +239,14 @@ if (length(CNAME) < 30)
           if (is.na(country_file)) "CROPGRIDS_DIR" else country_file,
           " - plots label cells by number")
 
-if (!file.exists(COUNTRY_CACHE))
-  stop("run gapfill_npkgrids_0p5deg.R first to create ", COUNTRY_CACHE)
-mask <- readRDS(COUNTRY_CACHE)
+# the modal 0.5 deg country grid, from the shared build (npk_country_mask) and
+# read only: gap-fill owns that cache. All crops share one native grid, so the
+# cell centres of the first crop define the 0.5 deg grid the mask is taken on.
+.first <- nc_open(npk_files[[crops[1]]])
+flon <- ncvar_get(.first, "lon"); flat <- ncvar_get(.first, "lat")
+nc_close(.first)
+mask <- npk_country_mask(block_coord(flon, FACTOR), block_coord(flat, FACTOR),
+                         FACTOR, write_cache = FALSE)
 mask_lon <- as.numeric(attr(mask, "lon")); mask_lat <- as.numeric(attr(mask, "lat"))
 
 for (crop in crops) {
@@ -301,11 +266,13 @@ for (crop in crops) {
   names(raw) <- NSEL
   nc_close(nc)
 
-  ncw <- nc_open(list.files(CROPGRIDS_DIR, pattern = paste0(
-    "CROPGRIDSv[0-9.]+_", gsub("([][(){}.+*?|^$\\\\/])", "\\\\\\1", crop),
-    "[.]nc$"), full.names = TRUE, recursive = TRUE)[1])
-  area <- orient_lonlat(ncvar_get(ncw, "harvarea"), ncvar_get(ncw, "lon"),
-                        ncvar_get(ncw, "lat"), "harvarea")
+  if (!(crop %in% names(cg_files))) {
+    warning(crop, ": no CROPGRIDS file of the pinned version - skipped"); next
+  }
+  ncw <- nc_open(cg_files[[crop]])
+  area <- orient_lonlat(npk_get_var(ncw, WEIGHT_VAR, cg_files[[crop]]),
+                        ncvar_get(ncw, "lon"), ncvar_get(ncw, "lat"),
+                        paste(crop, WEIGHT_VAR))
   nc_close(ncw)
 
   # country ids on the 0.5 deg cell grid, reordered to the cached mask order
@@ -348,6 +315,11 @@ for (crop in crops) {
       block_sum(ifelse(is.finite(set) & set == s, area, 0), FACTOR))
 
     den  <- pmax(group_sum(blk_area, gid, ng), 1)
+    # a unit whose qual cells are all missing gets NA, not 0: 0 is the WORST
+    # quality on that axis, so it would plot such a unit at the bottom, pull the
+    # area-weighted mean down and keep the "without qual" count permanently 0
+    qnum <- group_sum(blk_qnum, gid, ng)
+    qden <- group_sum(blk_qden, gid, ng)
     tab <- data.frame(
       code     = codes,
       name     = ifelse(as.character(codes) %in% names(CNAME),
@@ -355,8 +327,7 @@ for (crop in crops) {
       area_Mha = group_sum(blk_area, gid, ng) / 1e6,
       rate     = group_sum(blk_rate, gid, ng) / den,
       mass_Mt  = group_sum(blk_rate, gid, ng) / 1e9,
-      qual     = group_sum(blk_qnum, gid, ng) /
-                   pmax(group_sum(blk_qden, gid, ng), 1),
+      qual     = ifelse(qden > 0, qnum / pmax(qden, 1), NA_real_),
       stringsAsFactors = FALSE)
     for (i in seq_along(QUALGATES))
       tab[[sprintf("qual_lt%.2f", QUALGATES[i])]] <-
@@ -380,7 +351,7 @@ for (crop in crops) {
     cat(sprintf("%s %s | crop area by source set: %s\n", crop, nu,
                 paste(lab[glob > 0.001], collapse = " ")))
     cat(sprintf("   qual (area-weighted) %.3f | area with qual below %s\n",
-      sum(tab$qual * tab$area_Mha) / max(sum(tab$area_Mha), 1e-9),
+      wmean(tab$qual, tab$area_Mha),
       paste(sprintf("%s: %.0f%%", sprintf("%.2f", QUALGATES),
         100 * vapply(sprintf("qual_lt%.2f", QUALGATES),
                      function(v) sum(tab[[v]] * tab$area_Mha) /
@@ -417,7 +388,7 @@ for (crop in crops) {
                   sum(byfill), sum(byrate & byfill)))
       cat(sprintf("   spearman(rate, qual) = %.2f\n",
         suppressWarnings(cor(tab$rate[big], tab$qual[big],
-                             method = "spearman"))))
+                             method = "spearman", use = "complete.obs"))))
     } else {
       cat("\n")
     }

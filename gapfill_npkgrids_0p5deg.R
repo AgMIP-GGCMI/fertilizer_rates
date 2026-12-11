@@ -39,18 +39,19 @@
 #   NA     : ocean / Antarctic cells not in the country mask
 #
 # Input:
-#   - 0.5 deg per-crop aggregated nc (NPKGRIDS_0p5deg_<crop>.nc): Nrate and
-#     the aggregated harvested area.
+#   - 0.5 deg per-crop aggregated nc (NPKGRIDS_0p5deg_<crop>.nc): Nrate and the
+#     aggregated weight variable (WEIGHT_VAR, default harvarea).
 #   - native NPKGRIDS (<NUT>rate/<NUT>set) + CROPGRIDS area files per crop
-#     (data-backed cell means for the own values).
+#     (data-backed cell means for the own values), all of the dataset version
+#     the raw directory's data.json names.
 #   - country mask (Countries_2018.nc): integer country codes, non-positive /
 #     non-finite = ocean; resampled to 0.5 deg by modal country per 0.5 deg
 #     cell (10x10 native cells).
 #
 # Output (per crop): NPKGRIDS_0p5deg_gapfilled_<crop>.nc with Nrate
-#   (gap-filled), gapfill_level and the harvested area carried through, plus
-#   gapfill_summary.rds for the final report. Only N is processed; P2O5/K2O
-#   are out of scope for this product line.
+#   (gap-filled), gapfill_level and the weight carried through under its own
+#   WEIGHT_VAR name, plus gapfill_summary.rds for the final report. Only N is
+#   processed; P2O5/K2O are out of scope for this product line.
 # ============================================================================
 
 library(ncdf4)
@@ -67,75 +68,19 @@ if (!file.exists(.np_cfg))
   stop("npkgrids_pipeline_settings.R not found - run from the repository root")
 source(.np_cfg)
 
-# Cache of the 0.5 deg country mask so the modal resample runs only once.
-COUNTRY_CACHE <- file.path(GAP_DIR, "country_mask_0p5deg.rds")
+# Grid, mask and hand-off helpers come from npkgrids_common_functions.R, which
+# the settings file sources.
 
 dir.create(GAP_DIR, recursive = TRUE, showWarnings = FALSE)
 
 # ----------------------------------------------------------------------------
-# Helpers
+# Native-layer statistics
 # ----------------------------------------------------------------------------
-block_sum <- function(x, factor) {
-  nlon <- nrow(x) / factor
-  nlat <- ncol(x) / factor
-  rowSums(aperm(array(x, dim = c(factor, nlon, factor, nlat)),
-                c(2, 4, 1, 3)), dims = 2)
-}
-
-# Modal positive country code per 0.5 deg cell (factor x factor native cells);
-# NA where no land.
-# Codes are scanned via one block_sum per present country (cheap, no big array).
-block_coord <- function(coord, factor) colMeans(matrix(coord, nrow = factor))
-
-# Nearest-index map from a target axis onto a source axis, by value. Robust to
-# lon conventions (0..360 vs -180..180, via wrap) and to either direction.
-# Errors if any target coordinate is more than `tol` degrees from its match.
-nearest_axis <- function(target, source, wrap = FALSE, tol) {
-  n <- length(source)
-  ord <- order(source)
-  s <- source[ord]
-  if (wrap) {
-    t2 <- target %% 360
-    s3 <- c(s - 360, s, s + 360)
-    p <- pmin(pmax(findInterval(t2, s3), 1L), length(s3) - 1L)
-    a <- s3[p]; b <- s3[p + 1L]
-    useB <- abs(b - t2) <= abs(a - t2)
-    dist <- ifelse(useB, abs(b - t2), abs(a - t2))
-    k <- ifelse(useB, p + 1L, p)
-    idx <- ord[((k - 1L) %% n) + 1L]
-  } else {
-    p <- pmin(pmax(findInterval(target, s), 1L), n - 1L)
-    a <- s[p]; b <- s[p + 1L]
-    useB <- abs(b - target) <= abs(a - target)
-    dist <- ifelse(useB, abs(b - target), abs(a - target))
-    idx <- ord[ifelse(useB, p + 1L, p)]
-  }
-  if (length(dist) && max(dist) > tol)
-    stop(sprintf("coordinate alignment failed: max offset %.4g deg > tol %.4g",
-                 max(dist), tol))
-  idx
-}
-
-modal_country <- function(code, factor) {
-  land <- is.finite(code) & code > 0
-  codes <- sort(unique(as.vector(code[land])))
-  nlon <- nrow(code) / factor
-  nlat <- ncol(code) / factor
-  best <- matrix(NA_real_, nrow = nlon, ncol = nlat)
-  bestcnt <- matrix(0, nrow = nlon, ncol = nlat)
-  for (k in codes) {
-    cnt <- block_sum((code == k) & land, factor)
-    upd <- cnt > bestcnt
-    best[upd] <- k
-    bestcnt[upd] <- cnt[upd]
-  }
-  best
-}
-
-find_nc <- function(dir, pattern) {
-  f <- list.files(dir, pattern = pattern, full.names = TRUE, recursive = TRUE)
-  f[1]
-}
+# Per-crop input files of ONE dataset version (the one each directory's
+# data.json names), resolved once: the rates and the areas of a crop cannot
+# then come from different vintages.
+npk_files <- npk_crop_files(NPKGRIDS_DIR, "NPKGRIDS", "NPKGRIDS")
+cg_files  <- npk_crop_files(CROPGRIDS_DIR, "CROPGRIDS", "CROPGRIDS")
 
 # Per-0.5deg-cell data-backed statistics for one crop, read from the
 # native layers and aligned to lon_05/lat_05 by cell centre:
@@ -145,22 +90,25 @@ find_nc <- function(dir, pattern) {
 #             single data-backed cell suffices (no area minimum).
 #   $db_area  summed harvested area of those cells [ha].
 native_block_stats <- function(crop) {
-  f_rate <- find_nc(NPKGRIDS_DIR, paste0("NPKGRIDSv[0-9.]+_", crop, "[.]nc$"))
-  f_area <- find_nc(CROPGRIDS_DIR, paste0("CROPGRIDSv[0-9.]+_", crop, "[.]nc$"))
-  if (is.na(f_rate) || is.na(f_area))
-    stop("native NPKGRIDS/CROPGRIDS file missing for ", crop)
+  f_rate <- npk_file_for(npk_files, crop); f_area <- npk_file_for(cg_files, crop)
+  if (is.null(f_rate) || is.null(f_area))
+    stop(crop, ": no ", if (is.null(f_rate)) "NPKGRIDS" else "CROPGRIDS",
+         " file of the pinned dataset version under ",
+         if (is.null(f_rate)) NPKGRIDS_DIR else CROPGRIDS_DIR,
+         " - the aggregated file is from a different version: rerun the download",
+         " stage and aggregate_npkgrids_0p5deg.R")
   nc <- nc_open(f_rate)
   nlon <- ncvar_get(nc, "lon"); nlat <- ncvar_get(nc, "lat")
-  rate <- ncvar_get(nc, paste0(NUTRIENT, "rate"))
-  setv <- ncvar_get(nc, paste0(NUTRIENT, "set"))
+  rate <- orient_lonlat(ncvar_get(nc, paste0(NUTRIENT, "rate")), nlon, nlat,
+                        paste0(crop, " ", NUTRIENT, "rate"))
+  setv <- orient_lonlat(ncvar_get(nc, paste0(NUTRIENT, "set")), nlon, nlat,
+                        paste0(crop, " ", NUTRIENT, "set"))
   nc_close(nc)
-  if (nrow(rate) != length(nlon)) rate <- t(rate)   # -> (lon, lat)
-  if (nrow(setv) != length(nlon)) setv <- t(setv)
   ncw <- nc_open(f_area)
   alon <- ncvar_get(ncw, "lon"); alat <- ncvar_get(ncw, "lat")
-  area <- ncvar_get(ncw, WEIGHT_VAR)
+  area <- orient_lonlat(ncvar_get(ncw, WEIGHT_VAR), alon, alat,
+                        paste0(crop, " ", WEIGHT_VAR))
   nc_close(ncw)
-  if (nrow(area) != length(alon)) area <- t(area)
   if (!isTRUE(all.equal(nlon, alon)) || !isTRUE(all.equal(nlat, alat)))
     stop("native grid mismatch NPKGRIDS vs CROPGRIDS for ", crop)
 
@@ -170,19 +118,17 @@ native_block_stats <- function(crop) {
   dbRA <- block_sum(ifelse(dat, rate * area, 0), AGG_FACTOR)
   db_rate <- ifelse(dbA > 0, dbRA / pmax(dbA, 1e-30), NA_real_)
   # 0.5 deg cell centres on the native grid -> aggregated grid (exact value match)
-  li <- nearest_axis(lon_05, block_coord(nlon, AGG_FACTOR), wrap = TRUE, tol = 0.4)
-  ai <- nearest_axis(lat_05, block_coord(nlat, AGG_FACTOR), wrap = FALSE, tol = 0.4)
+  li <- nearest_axis(lon_05, block_coord(nlon, AGG_FACTOR), wrap = TRUE)
+  ai <- nearest_axis(lat_05, block_coord(nlat, AGG_FACTOR), wrap = FALSE)
   list(db_rate = db_rate[li, ai, drop = FALSE], db_area = dbA[li, ai, drop = FALSE])
 }
 
 # ----------------------------------------------------------------------------
-# Build / load the 0.5 deg country + land mask
+# Reference grid and the 0.5 deg country + land mask
 # ----------------------------------------------------------------------------
-country_file <- find_nc(CROPGRIDS_DIR, "Countries_[0-9]+[.]nc$")
-if (is.na(country_file)) stop("Countries_*.nc not found under ", CROPGRIDS_DIR)
-agg_files <- list.files(AGG_DIR, pattern = "NPKGRIDS_0p5deg_.*[.]nc$",
+agg_files <- list.files(AGG_DIR, pattern = "^NPKGRIDS_0p5deg_[^.]+[.]nc$",
                         full.names = TRUE)
-agg_files <- agg_files[!grepl("gapfilled", agg_files)]
+agg_files <- agg_files[!grepl("^NPKGRIDS_0p5deg_gapfilled_", basename(agg_files))]
 if (!identical(CROPS, "all")) {
   want    <- if (identical(CROPS, "ggcmi")) GGCMI_CROPS else CROPS
   crop_of <- gsub("^NPKGRIDS_0p5deg_|[.]nc$", "", basename(agg_files))
@@ -191,44 +137,19 @@ if (!identical(CROPS, "all")) {
     warning("no aggregated file for: ", paste(absent, collapse = ", "))
   agg_files <- agg_files[crop_of %in% want]
 }
-if (length(agg_files) == 0) stop("no aggregated NPKGRIDS_0p5deg_*.nc in ", AGG_DIR)
+if (length(agg_files) == 0)
+  stop("no aggregated NPKGRIDS_0p5deg_*.nc in ", AGG_DIR,
+       " - run aggregate_npkgrids_0p5deg.R first")
 
 # Reference 0.5 deg grid (coords) from one aggregated file.
 ref <- nc_open(agg_files[1])
 lon_05 <- ncvar_get(ref, "lon"); lat_05 <- ncvar_get(ref, "lat")
 nc_close(ref)
 
-# Build the 0.5 deg country mask aligned to the aggregated grid, caching it.
-# The cache is reused only when its stored lon/lat match the current grid, so a
-# stale / un-aligned mask is rebuilt automatically.
-build_country_mask <- function() {
-  if (file.exists(COUNTRY_CACHE)) {
-    m <- readRDS(COUNTRY_CACHE)
-    if (!is.null(attr(m, "lon")) &&
-        isTRUE(all.equal(as.numeric(attr(m, "lon")), as.numeric(lon_05))) &&
-        isTRUE(all.equal(as.numeric(attr(m, "lat")), as.numeric(lat_05))))
-      return(m)
-  }
-  nc <- nc_open(country_file)
-  cvar <- setdiff(names(nc$var), c("lon", "lat", "longitude", "latitude"))[1]
-  cat("Country variable:", cvar, "\n")
-  clon <- ncvar_get(nc, "lon"); clat <- ncvar_get(nc, "lat")
-  code <- ncvar_get(nc, cvar)
-  nc_close(nc)
-  if (length(clon) %% AGG_FACTOR != 0 || length(clat) %% AGG_FACTOR != 0)
-    stop("country mask dims not divisible by AGG_FACTOR")
-  cc <- modal_country(code, AGG_FACTOR)
-  # modal resample keeps the COUNTRIES grid convention; re-align to the
-  # aggregated grid by matching cell centres (handles lon roll / lat direction).
-  clon05 <- block_coord(clon, AGG_FACTOR); clat05 <- block_coord(clat, AGG_FACTOR)
-  li <- nearest_axis(lon_05, clon05, wrap = TRUE, tol = 0.4)
-  ai <- nearest_axis(lat_05, clat05, wrap = FALSE, tol = 0.4)
-  m <- cc[li, ai, drop = FALSE]
-  attr(m, "lon") <- lon_05; attr(m, "lat") <- lat_05
-  saveRDS(m, COUNTRY_CACHE)
-  m
-}
-country_05 <- build_country_mask()
+# Modal country per 0.5 deg cell, from the CROPGRIDS Countries_<year>.nc file.
+# npk_country_mask() owns the cache: it rebuilds when the grid or the mask file
+# changed, and gap-fill is the stage that writes it.
+country_05 <- npk_country_mask(lon_05, lat_05, AGG_FACTOR)
 land <- is.finite(country_05)
 stopifnot(all(dim(country_05) == c(length(lon_05), length(lat_05))))
 message(sprintf("country mask: %d land cells, %d countries",
@@ -247,9 +168,9 @@ for (idx in seq_along(agg_files)) {
   f <- agg_files[idx]
   crop <- sub("^NPKGRIDS_0p5deg_", "", sub("[.]nc$", "", basename(f)))
 
-  nc <- nc_open(f)
-  Nrate <- ncvar_get(nc, paste0(NUTRIENT, "rate"))
-  area <- ncvar_get(nc, "harvarea")
+  nc <- npk_open(f, paste0("aggregated file (", crop, ")"))
+  Nrate <- npk_get_var(nc, paste0(NUTRIENT, "rate"))
+  area  <- npk_get_var(nc, WEIGHT_VAR)
   nc_close(nc)
 
   has_crop <- is.finite(area) & area > 0
@@ -291,8 +212,7 @@ for (idx in seq_along(agg_files)) {
   nodata_ctry <- knw & !own_ctry
 
   # Global fallback: area-weighted mean of every own value of this crop.
-  gmean <- if (sum(wf, na.rm = TRUE) > 0)
-    sum(wv, na.rm = TRUE) / sum(wf, na.rm = TRUE) else NA_real_
+  gmean <- wmean(as.vector(own), as.vector(ifelse(valid, area, NA)))
 
   # ---- step 2: gap-fill -------------------------------------------------------
   out <- own
@@ -311,8 +231,10 @@ for (idx in seq_along(agg_files)) {
     rest <- fillcells[!use_nat]
     lvl[rest] <- 2          # global mean: no mask country, or no own data there
   }
-  # omitted cells keep their omission flag although the fill supplied a value
-  lvl[omitted_lq & is.finite(out)] <- 3
+  # An omitted cell IS level 3 whether or not a fill value reached it: the level
+  # records the decision taken for the cell, so level accounting adds up over
+  # the cropped cells by construction, not by the accident of a working fill.
+  lvl[omitted_lq] <- 3
 
   # ---- diagnostics -------------------------------------------------------
   l0cells <- !is.na(lvl) & lvl == 0
@@ -344,23 +266,21 @@ for (idx in seq_along(agg_files)) {
 
   # ---- statistics for the final report ---------------------------------------
   per_lvl_country <- function(mask, what) {  # mask cells -> per-country vector
-    codes <- as.character(country_05[mask])
     if (!sum(mask)) return(setNames(numeric(0), character(0)))
+    codes <- as.character(country_05[mask])
     if (what == "mha") tapply(area[mask], codes, sum, na.rm = TRUE) / 1e6 else
       tapply(area[mask], codes, length)
   }
-  om_lq_f <- omitted_lq & is.finite(out)
   gap_sum[[crop]] <- list(
     level_cells = sapply(0:3, function(k) sum(lvl == k, na.rm = TRUE)),
     level_grown_mha = sapply(0:3, function(k)
       sum(area[!is.na(lvl) & lvl == k], na.rm = TRUE) / 1e6),
     land_cells = sum(land), crop_cells = sum(has_crop),
     global_mean = gmean,
-    orig_mean = if (sum(wf, na.rm = TRUE) > 0)
-      sum(wv, na.rm = TRUE) / sum(wf, na.rm = TRUE) else NA_real_,
-    # low quality: cells whose rate was NPKGRIDS self-fill only
-    lq_cells = per_lvl_country(om_lq_f, "cells"),
-    lq_mha = per_lvl_country(om_lq_f, "mha"),
+    # low quality: cells whose rate was NPKGRIDS self-fill only, so the product
+    # value there is the level-1/2 fill, not the cell's own rate
+    lq_cells = per_lvl_country(omitted_lq, "cells"),
+    lq_mha = per_lvl_country(omitted_lq, "mha"),
     # countries without usable crop data (their land gets the global mean)
     nodata_mha = per_lvl_country(as.vector(has_crop) & nodata_ctry, "mha")
   )
@@ -376,21 +296,24 @@ for (idx in seq_along(agg_files)) {
       longname = "N application rate (gap-filled, 0.5 deg)", compression = 9),
     ncvar_def("gapfill_level", "", list(dim_lon, dim_lat), missval = MISSVAL,
       prec = "float", longname = lvl_desc, compression = 9),
-    ncvar_def("harvarea", "ha", list(dim_lon, dim_lat), missval = MISSVAL,
-      prec = "float", longname = "harvested area (0.5 deg)", compression = 9))
+    ncvar_def(WEIGHT_VAR, "ha", list(dim_lon, dim_lat), missval = MISSVAL,
+      prec = "float", longname = paste(WEIGHT_VAR, "(0.5 deg)"),
+      compression = 9))
 
   out_file <- file.path(GAP_DIR, paste0("NPKGRIDS_0p5deg_gapfilled_", crop, ".nc"))
   nc_out <- nc_create(out_file, vdef)
   ncvar_put(nc_out, paste0(NUTRIENT, "rate"), out)   # put by variable NAME
   ncvar_put(nc_out, "gapfill_level", lvl)
-  ncvar_put(nc_out, "harvarea", area)
+  ncvar_put(nc_out, WEIGHT_VAR, area)
   ncatt_put(nc_out, 0, "source", "NPKGRIDS 0.5deg gap-filled (own values data-backed Nset 1-9 only; national->global fill)")
   ncatt_put(nc_out, 0, "reference_year", REFYEAR)
   ncatt_put(nc_out, 0, "creation_date", as.character(Sys.Date()))
   nc_close(nc_out)
 }
 
-saveRDS(gap_sum, GAPFILL_SUMMARY_FILE)
+npk_write_rds(gap_sum, GAPFILL_SUMMARY_FILE,
+              extra = list(crops_ran = names(gap_sum),
+                           mask_file = attr(country_05, "mask_file")))
 cat("Per-crop fill statistics written to", sQuote(GAPFILL_SUMMARY_FILE), "\n")
 
 cat("Gap-filled files written to", sQuote(GAP_DIR), "\n")

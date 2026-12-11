@@ -18,14 +18,18 @@
 # Input:
 #   - NPKGRIDS  per-crop nc: vars Nrate / P2O5rate / K2Orate (kg-X/ha),
 #                 missing/ocean coded as a negative value (Ocean = -1).
-#   - CROPGRIDS per-crop nc: var harvarea (ha) used as the weight.
+#   - CROPGRIDS per-crop nc: the weight variable named by WEIGHT_VAR in the
+#                 shared settings (default: harvarea, in ha).
 #   Both grids are WGS84 7200 (lon) x 3600 (lat), 0.05 deg, and share cell
-#   centres, so they align without regridding.
+#   centres, so they align without regridding. Only the dataset version named
+#   by the directory's data.json is used, so rates and areas cannot come from
+#   different vintages.
 #
 # Output (one netCDF per crop, lon x lat = 720 x 360):
 #   <NUT>rate for every nutrient in the shared settings NUTRIENTS list
-#   (default: N only), area-weighted kg-X/ha, plus the aggregated harvested
-#   area `harvarea` (ha, summed over the cell). NA where a cell has no growing area.
+#   (default: N only), area-weighted kg-X/ha, plus the weight summed over the
+#   cell under its own WEIGHT_VAR name (default `harvarea`, ha). NA where a cell
+#   has no growing area.
 #
 # Notes:
 #   - The default CROPS <- "ggcmi" aggregates the 13 NPKGRIDS crops behind the
@@ -53,35 +57,9 @@ library(ncdf4)
 if (!dir.exists(OUT_DIR)) dir.create(OUT_DIR, recursive = TRUE)
 
 # ----------------------------------------------------------------------------
-# Block aggregation helpers (lon is the fast axis, matching ncdf4 output)
+# Block aggregation (grid helpers themselves are shared: npkgrids_common_
+# functions.R, sourced by the settings file)
 # ----------------------------------------------------------------------------
-
-# Sum each AGG_FACTOR x AGG_FACTOR block of a lon x lat array.
-block_sum <- function(x, factor) {
-  nlon <- nrow(x) / factor
-  nlat <- ncol(x) / factor
-  xa <- array(x, dim = c(factor, nlon, factor, nlat))
-  rowSums(aperm(xa, c(2, 4, 1, 3)), dims = 2)
-}
-
-# Mean of an input coordinate vector over each consecutive block of `factor`.
-block_coord <- function(coord, factor) {
-  colMeans(matrix(coord, nrow = factor))
-}
-
-# Ensure a data array is laid out (lon, lat). lon and lat have distinct lengths
-# (7200 vs 3600), so the orientation is unambiguous; this is the one grid issue
-# that comparing the 1-D coordinate vectors cannot reveal.
-orient_lonlat <- function(mat, lon, lat, label) {
-  nr <- nrow(mat); nc <- ncol(mat); nl <- length(lon); na <- length(lat)
-  if (nr == nl && nc == na) return(mat)
-  if (nr == na && nc == nl) {
-    message("orienting ", label, ": array was (lat,lon), transposing")
-    return(t(mat))
-  }
-  stop(sprintf("%s dim %dx%d incompatible with lon %d x lat %d",
-               label, nr, nc, nl, na))
-}
 
 # Area-weighted mean of a rate over each factor x factor block:
 #   rate = sum(rate_i * area_i) / sum(area_i), over native cells that have a
@@ -106,21 +84,17 @@ aggregate_rate_area <- function(rate, area, factor, debug = FALSE) {
 }
 
 # ----------------------------------------------------------------------------
-# Locate per-crop input files (robust to the nesting inside the extracted zips)
+# Per-crop input files, pinned to the dataset version data.json describes
 # ----------------------------------------------------------------------------
-crop_files <- function(dir, prefix) {
-  f <- list.files(dir, pattern = paste0(prefix, ".*[.]nc$"),
-                  full.names = TRUE, recursive = TRUE)
-  crop <- sub(paste0(".*", prefix), "", f)
-  crop <- sub("[.]nc$", "", crop)
-  setNames(f, crop)
-}
-
-npk_files <- crop_files(NPKGRIDS_DIR, "NPKGRIDSv[0-9.]+_")
-cg_files  <- crop_files(CROPGRIDS_DIR, "CROPGRIDSv[0-9.]+_")
+npk_files <- npk_crop_files(NPKGRIDS_DIR, "NPKGRIDS", "NPKGRIDS")
+cg_files  <- npk_crop_files(CROPGRIDS_DIR, "CROPGRIDS", "CROPGRIDS")
 
 crops <- if (identical(CROPS, "all")) sort(names(npk_files)) else
   if (identical(CROPS, "ggcmi")) GGCMI_CROPS else CROPS
+missing_npk <- setdiff(crops, names(npk_files))
+if (length(missing_npk))
+  warning("no NPKGRIDS file (v", attr(npk_files, "version"), ") for: ",
+          paste(missing_npk, collapse = ", "), " - skipped")
 crops <- crops[crops %in% names(npk_files)]
 if (!length(crops))
   stop("no requested crops among the NPKGRIDS files in ", NPKGRIDS_DIR)
@@ -130,7 +104,10 @@ if (!all(crops %in% names(cg_files))) {
 }
 
 cat("Aggregating", length(crops), "crop(s) from",
-    length(NUTRIENTS), "nutrient(s) at factor", AGG_FACTOR, "\n")
+    length(NUTRIENTS), "nutrient(s) at factor", AGG_FACTOR,
+    "| NPKGRIDS v", attr(npk_files, "version"),
+    "weighted by CROPGRIDS v", attr(cg_files, "version"),
+    "using", WEIGHT_VAR, "\n")
 
 # ----------------------------------------------------------------------------
 # Per-crop processing
@@ -187,7 +164,7 @@ for (idx in seq_along(crops)) {
   dim_lon <- ncdim_def("lon", "degrees_east", lon_out)
   dim_lat <- ncdim_def("lat", "degrees_north", lat_out)
 
-  missval <- 1e+20
+  missval <- MISSVAL
   ncv_rate <- lapply(NUTRIENTS, function(n) {
     ncvar_def(name = paste0(n, "rate"), units = paste0("kg-", n, "/ha"),
               dim = list(dim_lon, dim_lat), missval = missval, prec = "float",
@@ -197,7 +174,8 @@ for (idx in seq_along(crops)) {
   ncv_area <- ncvar_def(name = WEIGHT_VAR, units = "ha",
                         dim = list(dim_lon, dim_lat), missval = missval,
                         prec = "float",
-                        longname = "harvested area summed over the 0.5 deg cell",
+                        longname = paste(WEIGHT_VAR,
+                                         "summed over the 0.5 deg cell"),
                         compression = 9)
 
   nc_out <- nc_create(out_file, c(ncv_rate, list(ncv_area)))
@@ -207,8 +185,9 @@ for (idx in seq_along(crops)) {
   ncvar_put(nc_out, ncv_area, agg_area)
 
   ncatt_put(nc_out, 0, "source",
-            paste0("NPKGRIDS rates aggregated to 0.5 deg, weighted by CROPGRIDS ",
-                   WEIGHT_VAR))
+            paste0("NPKGRIDS v", attr(npk_files, "version"),
+                   " rates aggregated to 0.5 deg, weighted by CROPGRIDS v",
+                   attr(cg_files, "version"), " ", WEIGHT_VAR))
   ncatt_put(nc_out, 0, "aggregation",
             paste0("area-weighted mean over ", AGG_FACTOR, "x", AGG_FACTOR,
                    " native 0.05 deg cells"))

@@ -44,6 +44,15 @@ suppressMessages(library(ncdf4))
 
 dir.create(REPORT_DIR, recursive = TRUE, showWarnings = FALSE)
 
+# country code -> name: the list the mask file carries, cached in GAP_DIR
+# (tools/country_names.R); cells are labelled "country <code>" without it
+CTRY <- country_code_map()
+cname <- function(code) {
+  code <- as.character(code)
+  nm <- CTRY[code]
+  if (is.na(nm) || !nzchar(nm)) paste0("country ", code) else nm
+}
+
 # ---- inputs ------------------------------------------------------------------
 gf_files <- list.files(GAP_DIR, "^NPKGRIDS_0p5deg_gapfilled_[^.]+[.]nc$",
                        full.names = TRUE)
@@ -60,23 +69,39 @@ missing_gf <- setdiff(CROPS, crops)
 if (length(missing_gf) && !any(CROPS %in% c("all", "ggcmi")))
   warning("no gap-filled product for: ", paste(missing_gf, collapse = ", "))
 
-qual <- if (file.exists(QUALITY_SUMMARY_FILE)) readRDS(QUALITY_SUMMARY_FILE) else {
+# The stage hand-offs are read through npk_read_rds(), which warns when one was
+# written under different settings, and each is checked for age against the files
+# IT describes: comparing every hand-off to the products would call the identify
+# summaries outdated in every run, because that stage necessarily precedes the
+# gap-fill. A report must not quietly print a superseded run's quality figures.
+prod_files <- file.path(GAP_DIR, paste0("NPKGRIDS_0p5deg_gapfilled_", crops, ".nc"))
+agg_files  <- file.path(AGG_DIR,  paste0("NPKGRIDS_0p5deg_", crops, ".nc"))
+qual <- npk_read_rds(QUALITY_SUMMARY_FILE, "quality_summary.rds")
+if (is.null(qual) && !file.exists(QUALITY_SUMMARY_FILE))
   warning(QUALITY_SUMMARY_FILE, " missing - run tools/identify_too_low.R to ",
-          "include the quality assessment in the report"); NULL}
-sus <- if (file.exists(SUSPECT_FILE)) readRDS(SUSPECT_FILE) else {
+          "include the quality assessment in the report")
+sus <- npk_read_rds(SUSPECT_FILE, "suspects.rds")
+if (is.null(sus) && !file.exists(SUSPECT_FILE))
   warning(SUSPECT_FILE, " missing - run tools/identify_too_low.R to include the",
-          " suspect low-rate populations in the report"); NULL}
-gsum <- if (file.exists(GAPFILL_SUMMARY_FILE)) readRDS(GAPFILL_SUMMARY_FILE) else {
-  warning(GAPFILL_SUMMARY_FILE, " missing - fill-reason countries unavailable"); NULL}
+          " suspect low-rate populations in the report")
+gsum <- npk_read_rds(GAPFILL_SUMMARY_FILE, "gapfill_summary.rds")
+if (is.null(gsum) && !file.exists(GAPFILL_SUMMARY_FILE))
+  warning(GAPFILL_SUMMARY_FILE, " missing - fill-reason countries unavailable")
+for (st in list(
+    # the identify summaries measure the native rates and the AGGREGATED input
+    list(QUALITY_SUMMARY_FILE, agg_files,  "quality_summary.rds"),
+    list(SUSPECT_FILE,         agg_files,  "suspects.rds"),
+    # the gap-fill summary is written after the products, so it describes those
+    list(GAPFILL_SUMMARY_FILE, prod_files, "gapfill_summary.rds")))
+  npk_warn_if_outdated(st[[1]], st[[2]][file.exists(st[[2]])], st[[3]])
 
-# country code -> name: the list the mask file carries, cached in GAP_DIR
-# (tools/country_names.R); cells are labelled "country <code>" without it
-CTRY <- country_code_map()
-cname <- function(code) {
-  code <- as.character(code)
-  nm <- CTRY[code]
-  if (is.na(nm) || !nzchar(nm)) paste0("country ", code) else nm
-}
+# the suspect test parameters this hand-off was produced with (for disclosure);
+# the current settings when the hand-off does not carry them
+SUSP_PAR <- if (!is.null(sus)) attr(sus, "stamp")$params else NULL
+if (is.null(SUSP_PAR))
+  SUSP_PAR <- list(tail_rate = SUSPECT_TAIL_RATE, gap_bin = SUSPECT_GAP_BIN,
+                   gap_share = SUSPECT_GAP_SHARE, gap_bins = SUSPECT_GAP_BINS,
+                   body_share = SUSPECT_BODY_SHARE, fence_k = SUSPECT_FENCE_K)
 
 # the rationale the low-population test wrote for this crop (suspects.rds)
 pnote <- function(cr) {
@@ -175,28 +200,22 @@ fmha <- function(v) {
   if (v >= 0.01) sprintf("%.2f Mha", v) else sprintf("%.0f kha", 1000 * v)
 }
 
-awq <- function(x, w, probs) {                     # area-weighted quantiles
-  o <- order(x); x <- x[o]; w <- w[o]
-  cw <- (cumsum(w) - 0.5 * w) / sum(w)
-  approx(cw, x, xout = probs, rule = 2)$y
-}
-
 # ---- per-crop data and statistics --------------------------------------------
 acc <- list(); qov <- list()                        # CSV accumulators
 per_crop <- list()
 for (crop in crops) {
   fgf <- file.path(GAP_DIR, paste0("NPKGRIDS_0p5deg_gapfilled_", crop, ".nc"))
   fag <- file.path(AGG_DIR,  paste0("NPKGRIDS_0p5deg_", crop, ".nc"))
-  nc <- nc_open(fgf)
+  nc <- npk_open(fgf, paste0("gap-filled product (", crop, ")"))
   lon <- ncvar_get(nc, "lon"); lat <- ncvar_get(nc, "lat")
-  gf <- ncvar_get(nc, paste0(NUTRIENT, "rate"))
-  lvl <- ncvar_get(nc, "gapfill_level")
-  area <- ncvar_get(nc, "harvarea")
+  gf   <- npk_get_var(nc, paste0(NUTRIENT, "rate"), fgf)
+  lvl  <- npk_get_var(nc, "gapfill_level", fgf)
+  area <- npk_get_var(nc, WEIGHT_VAR, fgf)
   nc_close(nc)
   orig <- NULL
   if (file.exists(fag)) {
     nc <- nc_open(fag)
-    orig <- ncvar_get(nc, paste0(NUTRIENT, "rate"))
+    orig <- npk_get_var(nc, paste0(NUTRIENT, "rate"), fag)
     nc_close(nc)
   } else warning(crop, ": aggregated (original) file not found in ", AGG_DIR)
 
@@ -222,22 +241,63 @@ for (crop in crops) {
              grown = grown, own = own, lon = lon, lat = lat,
              cells = ncells, gmha = grown_mha)
   if (any(grown) && any(own)) {
-    aw_o <- function(x) sum((x * area)[own], na.rm = TRUE) / sum(area[own])
-    q_o <- awq(orig[own], area[own], c(.05, .5, .95))
-    q_f <- awq(gf[own], area[own], c(.05, .5, .95))
+    # area-weighted statistics; wmean/wquant drop non-finite values from the
+    # weights too, so a cell the fill could not supply cannot dilute the mean
+    aw_o <- function(x) wmean(x[own], area[own])
+    q_o <- wquant(orig[own], area[own], c(.05, .5, .95))
+    q_f <- wquant(gf[own], area[own], c(.05, .5, .95))
+    n_fin <- sum(is.finite(gf))                       # product coverage, all land
+    n_land <- sum(is.finite(lvl))
     st$stats <- data.frame(
       metric = c("area-weighted mean [kg N/ha]", "p5", "p50", "p95", "max",
-                 paste0("total ", NUTRIENT, " [Tg]"), "cells with a value"),
+                 paste0("total ", NUTRIENT, " [Tg]"),
+                 "cells with a value (original crop cells)",
+                 "cells with a value (all land cells)"),
       original = c(aw_o(orig), q_o, suppressWarnings(max(orig[own], na.rm = TRUE)),
                    # rate [kg/ha] x area [ha] = kg; 1 Tg = 1e9 kg
-                   sum((orig * area)[own], na.rm = TRUE) / 1e9, sum(own)),
+                   sum((orig * area)[own], na.rm = TRUE) / 1e9, sum(own),
+                   sum(own)),
       final    = c(aw_o(gf), q_f, suppressWarnings(max(gf[own], na.rm = TRUE)),
-                   sum((gf * area)[own], na.rm = TRUE) / 1e9, sum(is.finite(gf))))
+                   sum((gf * area)[own], na.rm = TRUE) / 1e9,
+                   sum(is.finite(gf[own])), n_fin),
+      # the last two rows differ in domain on purpose: the seventh compares the
+      # two products on the same cells, the eighth states what gap-fill achieved
+      # over ALL land - reaching every land cell is the aim, so falling short of
+      # the land-cell count is the failure condition
+      note = c("", "", "", "", "", "",
+               "same cells in both files",
+               if (n_fin >= n_land) sprintf("all %d land cells filled", n_land)
+               else sprintf("RED FLAG: %d of %d land cells still have no value",
+                            n_land - n_fin, n_land)),
+      stringsAsFactors = FALSE)
   }
   per_crop[[crop]] <- st
 
   q <- if (!is.null(qual) && crop %in% names(qual)) qual[[crop]] else NULL
   s <- if (!is.null(sus) && crop %in% names(sus)) sus[[crop]] else NULL
+  thr <- if (!is.null(s)) s$threshold else NA_real_
+  # How much of the PRODUCT lies under a named suspect threshold, measured here
+  # from the product files and split by what happened to each cell: values that
+  # KEPT their own data-backed rate (level 0), values the fill SUPPLIED (levels
+  # 1-2), and cells whose own low rate was REPLACED by the fill because it was
+  # omitted for low quality (level 3, judged on the aggregated rate it had).
+  # Percentages are of the product's own filled area, so they add up.
+  prod_mha <- sum(area[is.finite(gf)], na.rm = TRUE) / 1e6
+  have_thr <- length(thr) == 1 && is.finite(thr)     # NA = nothing was named
+  kp <- function(mask) {
+    if (!have_thr) return(c(mha = NA_real_, pct = NA_real_))
+    m <- mask & is.finite(area)
+    m[is.na(m)] <- FALSE
+    a <- sum(area[m], na.rm = TRUE) / 1e6
+    c(mha = a, pct = if (prod_mha > 0) 100 * a / prod_mha else NA_real_)
+  }
+  kept <- kp(is.finite(gf) & gf < thr & lv == 0)
+  supp <- kp(is.finite(gf) & gf < thr & (lv == 1 | lv == 2))
+  # "replaced" needs the aggregated (pre-omission) rate: without that file the
+  # question cannot be answered, so it is NA - a length-0 mask from is.finite(NULL)
+  # would silently measure nothing and report it as 0 Mha.
+  repl <- if (is.null(orig)) c(mha = NA_real_, pct = NA_real_) else
+    kp(lv == 3 & is.finite(orig) & orig < thr)
   qov[[crop]] <- c(
     crop_area_mha   = if (!is.null(q)) q$crop_area_mha else NA,
     pct_data_backed = if (!is.null(q)) 100 * q$share_data else NA,
@@ -245,15 +305,21 @@ for (crop in crops) {
     mean_Nqual      = if (!is.null(q)) q$qual_mean else NA,
     tail_pct_below5 = if (!is.null(q)) q$tail_pct else NA,
     # low-population test: the crop's own area-weighted log-rate quartiles and
-    # the fence they give, the share below the edge the gap test found, and how
-    # much of the product sits under that edge. Reported, never applied.
+    # the fence they give, the share of the NATIVE data-backed area below the
+    # edge the gap test found, and what the product holds under that edge.
+    # Reported, never applied.
     pile_pct_below    = if (!is.null(s)) s$pile_pct else NA,
     q1_data           = if (!is.null(s)) s$q1 else NA,
     q3_data           = if (!is.null(s)) s$q3 else NA,
     lower_fence       = if (!is.null(s)) s$fence else NA,
     suspect_threshold = if (!is.null(s)) s$threshold else NA,
-    product_below_mha = if (!is.null(s)) s$product_below_mha else NA,
-    product_below_pct = if (!is.null(s)) s$product_below_pct else NA
+    prod_below_mha    = kept[["mha"]] + supp[["mha"]],
+    prod_below_pct    = kept[["pct"]] + supp[["pct"]],
+    kept_below_mha    = kept[["mha"]],
+    filled_below_mha  = supp[["mha"]],
+    replaced_below_mha = repl[["mha"]],
+    input_below_mha   = if (!is.null(s)) s$input_below_mha else NA,
+    input_below_pct   = if (!is.null(s)) s$input_below_pct else NA
   )
 }
 
@@ -297,8 +363,9 @@ lines <- c(
   "populations are therefore named and sized, not discarded.",
   "",
   "Quality metrics and the per-crop suspect thresholds are tabulated on the two",
-  "pages after the charts page; every threshold comes from the crop's own",
-  "distribution test, none is set by hand.",
+  "pages after the charts page. One rule with one parameter set, applied to",
+  "every crop's own distribution - no crop has its own tuned value; the",
+  "parameters in force are printed on the suspect page.",
   "",
   "Gap-fill levels: 0 own data-backed value | 1 national mean (was empty) |",
   "2 global mean (was empty, or the country has no own data for the crop) |",
@@ -336,73 +403,120 @@ if (!is.null(qual)) {
     fmt(qov[[cr]][["q1_data"]]),
     fmt(qov[[cr]][["lower_fence"]]),
     fmtthr(qov[[cr]][["suspect_threshold"]]),
-    fmt(qov[[cr]][["product_below_mha"]], "%.1f")))
+    fmt(qov[[cr]][["prod_below_mha"]], "%.1f")))
   draw_table(
     c("crop", "area [Mha]", "data [%]", "Nqual",
       sprintf("below %g [%%]", SUSPECT_TAIL_RATE), "named pile [%]", "Q1",
-      sprintf("fence(Q1-%gIQR)", SUSPECT_FENCE_K), "suspect", "under [Mha]"),
+      sprintf("fence(Q1-%gIQR)", SUSPECT_FENCE_K), "suspect",
+      "prod. under [Mha]"),
     qtab,
     x = c(0.015, 0.10, 0.19, 0.25, 0.315, 0.42, 0.545, 0.645, 0.775, 0.855),
     cex = 0.9,
     main = c("Quality metrics and the low-population test: separated + extreme",
-             sprintf("'data' = share from the crop's own sources; 'below %g' = area under" ,
+             "'data' = share of the crop's native area from its own sources;",
+             sprintf("'below %g' = native data-backed area under that many kg",
                      SUSPECT_TAIL_RATE),
-             "that many kg N/ha (descriptive); 'named pile' = area under the edge",
-             sprintf("the gap test found; 'fence' = Q1 minus %g x IQR of the log rates." ,
+             "N/ha (descriptive); 'named pile' = area under the edge the gap",
+             sprintf("test found; 'fence' = Q1 minus %g x IQR of the log rates.",
                      SUSPECT_FENCE_K),
-             "'suspect' = threshold named for that crop ('none' = no population passed",
-             "both tests); 'under [Mha]' = product area below it. All of it is",
-             "reported only - those values are kept in the product; reasons follow."))
+             "'suspect' = threshold named for that crop ('none' = no population",
+             "passed both tests); 'prod. under' = gap-filled product area below",
+             "it. All of it is reported only - the products keep those values;",
+             "the detail and the parameters in force follow on the next page."))
 } else {
   text_page("quality_summary.rds not found - run tools/identify_too_low.R",
             "Quality metrics and suspect thresholds")
 }
 
+# The parameters are printed from the hand-off's own stamp where it has one, so
+# the page discloses the settings that actually produced the numbers.
+sp <- function(k) {
+  v <- if (!is.null(SUSP_PAR)) SUSP_PAR[[k]] else NULL
+  if (!is.null(v)) return(v)
+  switch(k, gap_bin = SUSPECT_GAP_BIN, gap_share = SUSPECT_GAP_SHARE,
+          gap_bins = SUSPECT_GAP_BINS, body_share = SUSPECT_BODY_SHARE,
+          fence_k = SUSPECT_FENCE_K, tail_share = SUSPECT_TAIL_SHARE,
+          tail_rate = SUSPECT_TAIL_RATE, NULL)
+}
+# the hand-off carries the parameters it was produced with; if it does not
+# (older run), the current settings are shown and that is said out loud
+sp_src <- if (!is.null(SUSP_PAR)) "these are the parameters recorded in suspects.rds" else
+  "suspects.rds records no parameters (older run): the CURRENT settings are shown"
 fl_head <- c(
+  "INFORMATIONAL ONLY. Nothing on these pages changes a product value and no",
+  "pipeline stage reads them: gapfill_npkgrids_0p5deg.R keeps every data-backed",
+  "value it is given and never looks at a suspect threshold. They are printed",
+  "because these low populations are a real weakness of the input data that a",
+  "user of the product may want to know about - and nothing more.",
+  "",
   "WHAT A SUSPECT THRESHOLD IS: the lower boundary of a low population this",
   "pipeline would not vouch for. tools/identify_too_low.R names such a",
   "population, from the crop's own data-backed rates, only if it is both",
   "  separated - the binned rates show a low pile, then",
   sprintf("  %g kg N/ha of near-empty bins, then the main distribution;",
-          SUSPECT_GAP_BIN * SUSPECT_GAP_BINS),
+          sp("gap_bin") * sp("gap_bins")),
   sprintf("  extreme - that edge lies below Q1 minus %g x the IQR of the",
-          SUSPECT_FENCE_K),
+          sp("fence_k")),
   "  area-weighted log rates, the crop's own lower fence.",
   "A valley alone only proves that a second population exists; a pile reaching",
   "up to the fence is real low-input management, however separated, and is not",
   "named. Neither test bounds how much area a named population holds - a",
   "threshold fixes a position, not a mass - so the share it covers is printed",
   "as a measurement instead of being held to an assumed outlier rate.",
-  "NOTHING HERE CHANGES THE PRODUCT. The values under a threshold are kept,",
-  "because neither NPKGRIDS nor this test can tell a low-input population from",
-  "an artefact of spatialized national statistics (Nqual is an absolute,",
-  "country-level deviation without a direction), and replacing them with a",
-  "national or global mean would put a demonstrably wrong rate on exactly that",
-  "land. A country's total fertilizer N (FAOSTAT RFN, IFASTAT) could decide the",
-  "direction; this pipeline does not fetch it. Every threshold below is an",
-  "outcome of the test on the crop's own data, none is set by hand.",
+  "",
+  "PARAMETERS IN FORCE (npkgrids_pipeline_settings.R; one rule for every crop -",
+  "a threshold is an output of this test on the crop's own distribution, never a",
+  "value chosen for a crop).",
+  paste0("  ", sp_src, ":"),
+  sprintf("  bins of %g kg N/ha; a bin is near-empty below %g%% of the crop's",
+          sp("gap_bin"), 100 * sp("gap_share")),
+  sprintf("  data-backed area; %g consecutive near-empty bin(s) make a gap;",
+          sp("gap_bins")),
+  sprintf("  a named pile must hold >= %g%% of that area, the main distribution",
+          100 * sp("tail_share")),
+  sprintf("  >= %g%% above the gap; the extremity gate is Q1 - %g x IQR of the",
+          100 * sp("body_share"), sp("fence_k")),
+  "  area-weighted log rates.",
+  "",
+  "WHY NOTHING IS REPLACED: neither NPKGRIDS nor this test can tell a",
+  "low-input population from an artefact of spatialized national statistics",
+  "(Nqual is an absolute, country-level deviation without a direction), and",
+  "replacing such a value with a national or global mean would put a",
+  "demonstrably wrong rate on exactly that land. A country's total fertilizer N",
+  "(FAOSTAT RFN, IFASTAT) could decide the direction; this pipeline does not",
+  "fetch it.",
   "")
 fl_block <- function(cr) {
   thr <- qov[[cr]][["suspect_threshold"]]
   n   <- pnote(cr)
-  bm  <- qov[[cr]][["product_below_mha"]]
-  bp  <- qov[[cr]][["product_below_pct"]]
   ct  <- psus(cr)
+  named <- !is.na(thr) && thr > 0
   why <- if (is.na(n)) "(no rationale recorded - rerun tools/identify_too_low.R)" else
     n
   out <- c(sprintf("%s:", cr), paste0("   ", strwrap(
-    if (!is.na(thr) && thr > 0) sprintf("suspect threshold %g kg N/ha - %s",
-                                        thr, why)
+    if (named) sprintf("suspect threshold %g kg N/ha - %s", thr, why)
     else sprintf("no suspect threshold - %s", why), width = 138)))
-  if (!is.na(thr) && thr > 0) {
-    out <- c(out, paste0("   ", strwrap(sprintf(paste(
-      "These values are KEPT in the product. The area under the threshold is",
-      "%s Mha (%s of the grown area), and a national or global mean would be",
-      "wrong there, so this list is what a user may want to exclude, or to",
-      "rescale against a national fertilizer total."),
-      fmt(bm, "%.1f"), fmt(bp, "%.1f%%")), width = 138)))
+  if (named) {
+    # measured on the product files, split by what happened to each cell, so a
+    # cell whose value was replaced is never counted among the kept ones
+    out <- c(out, paste0("   ", strwrap(paste(
+      "MEASURED IN THE PRODUCT:",
+      fmt(qov[[cr]][["prod_below_mha"]], "%.1f"), "Mha of the filled product",
+      "lies under it -", fmt(qov[[cr]][["kept_below_mha"]], "%.1f"), "Mha of",
+      "them with their own data-backed value still in place (level 0), and",
+      fmt(qov[[cr]][["filled_below_mha"]], "%.1f"), "Mha carrying a national or",
+      "global mean instead of their own rate (levels 1-2). A further",
+      fmt(qov[[cr]][["replaced_below_mha"]], "%.1f"), "Mha had their own",
+      "aggregated rate under the threshold but were omitted for low quality",
+      "(level 3), so on those cells the product holds the fill value, not the",
+      "cell's own rate. Only the level-0 part is a kept value; the area",
+      "measured on the aggregated input, before omission and filling, is in",
+      "quality_overview.csv (input_below_mha)."), width = 138)))
     if (!is.null(ct) && nrow(ct)) {
-      out <- c(out, "   countries holding it (own values kept):")
+      out <- c(out, paste0("   ", strwrap(paste(
+        "countries holding that area, counted on the NATIVE data-backed cells",
+        "of this crop - a different base from the 0.5 deg figures above, so it",
+        "does not sum to them:"), width = 138)))
       top <- seq_len(min(6, nrow(ct)))
       for (i in top)
         out <- c(out, sprintf(
@@ -455,7 +569,7 @@ for (crop in crops) {
   # text page: reasons + quality + before/after
   q <- if (!is.null(qual) && crop %in% names(qual)) qual[[crop]] else NULL
   g <- if (!is.null(gsum)) gsum[[crop]] else NULL
-  thr <- qov[[crop]][["suspect_threshold"]]          # 0 = nothing named
+  thr <- qov[[crop]][["suspect_threshold"]]        # NA = nothing was named
 
   L <- c(sprintf("%s - quality (native grid, area-weighted):", crop))
   L <- c(L, if (!is.null(q)) sprintf(
@@ -464,15 +578,26 @@ for (crop in crops) {
     else "  (quality summary not available - run tools/identify_too_low.R)")
   L <- c(L, "")
   nte <- pnote(crop)
-  L <- c(L, "  Suspect low rates - reported here, NOT screened (values are kept):")
+  L <- c(L, "  Suspect low rates - reported here, NOT screened: this changes no",
+     "  product value, and no pipeline stage reads it (informational only).")
   if (!is.na(thr) && thr > 0) {
+    # split by what the product actually holds on those cells, so a cell whose
+    # value was replaced by the fill is never described as keeping its own rate
     L <- c(L, sprintf(
-      "     suspect threshold %g kg N/ha; %s Mha (%s of the grown area) sits",
-      thr, fmt(qov[[crop]][["product_below_mha"]], "%.1f"),
-      fmt(qov[[crop]][["product_below_pct"]], "%.1f%%")))
-    L <- c(L, "     below it and keeps its own value. NPKGRIDS cannot show that",
-      "     such a country total is too low (its Nqual flag has no direction),",
-      "     and the national/global mean available here would be wrong there.")
+      "     suspect threshold %g kg N/ha. In the product %s Mha lie under it:",
+      thr, fmt(qov[[crop]][["prod_below_mha"]], "%.1f")))
+    L <- c(L, sprintf(
+      "       %s Mha keep their own data-backed value (level 0); %s Mha hold a",
+      fmt(qov[[crop]][["kept_below_mha"]], "%.1f"),
+      fmt(qov[[crop]][["filled_below_mha"]], "%.1f")))
+    L <- c(L, sprintf(
+      "       national or global mean, which is not their own rate. A further %s",
+      fmt(qov[[crop]][["replaced_below_mha"]], "%.1f")))
+    L <- c(L, "       Mha had their own aggregated rate under the threshold but",
+      "       were omitted for low quality (level 3), so the fill value stands",
+      "       there. NPKGRIDS cannot show that such a country total is too low",
+      "       (its Nqual flag has no direction), and the national/global mean",
+      "       available here would be wrong wherever it landed.")
   } else {
     L <- c(L, "     no low population of this crop's distribution passed both",
       "     tests (separation and extremity), so there is nothing to flag here.")
@@ -503,7 +628,10 @@ for (crop in crops) {
     # level 3: cells whose rate was NPKGRIDS self-fill only
     lq <- g$lq_mha; lqc <- g$lq_cells
     if (length(lq)) {
-      ord <- order(-lq); lq <- lq[ord]; lqc <- lqc[names(lq)[ord]]
+      # lqc must be permuted by the NAMES, not by ord: lq is already
+      # reordered at this point, so indexing names(lq) with ord again would
+      # pair every country with a different country's cell count
+      ord <- order(-lq); lq <- lq[ord]; lqc <- lqc[names(lq)]
       L <- c(L, "Omitted low quality (level 3): NPKGRIDS had no own data there -",
              "  its rate came only from its neighbour/crop-group fill, so the cell",
              "  is refilled with the national/global mean:")
@@ -530,13 +658,18 @@ for (crop in crops) {
   }
 
   if (!is.null(st$stats)) {
-    L <- c(L, "Final vs original product (on the original crop cells, like-for-like):")
+    L <- c(L, "Final vs original product. The first six lines and the seventh",
+      "  are like-for-like on the original crop cells; the last line is the",
+      "  gap-fill result over ALL land cells, which is the point of gap-filling:",
+      "  the original covers only cropped cells, the product must cover land.")
     for (i in seq_len(nrow(st$stats))) {
       is_cellcnt <- grepl("cells", st$stats$metric[i])
       fv <- function(v) if (is_cellcnt) format(round(v), big.mark = " ",
         scientific = FALSE) else sprintf("%.2f", v)
-      L <- c(L, sprintf("  %s: original %s -> final %s", st$stats$metric[i],
-        fv(st$stats$original[i]), fv(st$stats$final[i])))
+      nt <- st$stats$note[i]
+      L <- c(L, sprintf("  %s: original %s -> final %s%s", st$stats$metric[i],
+        fv(st$stats$original[i]), fv(st$stats$final[i]),
+        if (nzchar(nt)) paste0("   [", nt, "]") else ""))
     }
   }
   text_page(L, paste0(crop, " - gap-fill reasons and product comparison"))

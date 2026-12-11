@@ -32,75 +32,29 @@ CROPS <- if (identical(CROPS, "ggcmi")) GGCMI_CROPS else
     gsub("^NPKGRIDS_0p5deg_|[.]nc$", "",
         list.files(AGG_DIR, "^NPKGRIDS_0p5deg_[^.]+[.]nc$")) else CROPS
 DISPLAY_FACTOR <- 5      # block-mean native grid for plotting (0.05 -> 0.25 deg)
-MASK_CACHE <- file.path(GAP_DIR, "country_mask_0p5deg.rds")  # shared with gapfill
+
+# Only crops that were actually aggregated: verifying a crop with no product
+# file is not a finding, and one missing file should not stop the run.
+have_agg <- file.exists(file.path(AGG_DIR, paste0("NPKGRIDS_0p5deg_", CROPS,
+                                                  ".nc")))
+missing  <- CROPS[!have_agg]
+if (length(missing))
+  warning("no aggregated file for: ", paste(missing, collapse = ", "),
+          " - skipped (run aggregate_npkgrids_0p5deg.R)")
+CROPS <- CROPS[have_agg]
+if (!length(CROPS))
+  stop("no aggregated NPKGRIDS_0p5deg_*.nc files in ", AGG_DIR, " to check")
 
 COAST_COL <- "grey25"; COAST_LWD <- 0.5      # coastline
 BORDER_COL <- "grey70"; BORDER_LWD <- 0.3    # country borders (thin, light)
 
 dir.create(PLOT_DIR, recursive = TRUE, showWarnings = FALSE)
 
-# ----------------------------------------------------------------------------
-# Grid helpers (mirroring aggregate_npkgrids_0p5deg.R)
-# ----------------------------------------------------------------------------
-block_sum <- function(x, factor) {
-  nlon <- nrow(x) / factor
-  nlat <- ncol(x) / factor
-  rowSums(aperm(array(x, dim = c(factor, nlon, factor, nlat)),
-                c(2, 4, 1, 3)), dims = 2)
-}
-block_mean <- function(x, factor) {
-  s <- block_sum(ifelse(is.finite(x), x, 0), factor)
-  n <- block_sum(ifelse(is.finite(x), 1, 0), factor)   # keep matrix dims
-  out <- s / n
-  out[n <= 0] <- NA
-  out
-}
-block_coord <- function(coord, factor) colMeans(matrix(coord, nrow = factor))
+# Grid helpers come from npkgrids_common_functions.R (sourced by the settings).
+# Native inputs are pinned to the version each raw directory's data.json names.
+npk_files <- npk_crop_files(NPKGRIDS_DIR, "NPKGRIDS", "NPKGRIDS")
+cg_files  <- npk_crop_files(CROPGRIDS_DIR, "CROPGRIDS", "CROPGRIDS")
 
-modal_country <- function(code, factor) {
-  land <- is.finite(code) & code > 0
-  codes <- sort(unique(as.vector(code[land])))
-  nlon <- nrow(code) / factor
-  nlat <- ncol(code) / factor
-  best <- matrix(NA_real_, nrow = nlon, ncol = nlat)
-  bestcnt <- matrix(0, nrow = nlon, ncol = nlat)
-  for (k in codes) {
-    cnt <- block_sum((code == k) & land, factor)
-    upd <- cnt > bestcnt
-    best[upd] <- k
-    bestcnt[upd] <- cnt[upd]
-  }
-  best
-}
-
-# Nearest-index map target->source axis by value (lon wrap-aware, direction-safe).
-nearest_axis <- function(target, source, wrap = FALSE, tol) {
-  n <- length(source); ord <- order(source); s <- source[ord]
-  if (wrap) {
-    t2 <- target %% 360; s3 <- c(s - 360, s, s + 360)
-    p <- pmin(pmax(findInterval(t2, s3), 1L), length(s3) - 1L)
-    a <- s3[p]; b <- s3[p + 1L]
-    useB <- abs(b - t2) <= abs(a - t2)
-    dist <- ifelse(useB, abs(b - t2), abs(a - t2))
-    idx <- ord[((ifelse(useB, p + 1L, p) - 1L) %% n) + 1L]
-  } else {
-    p <- pmin(pmax(findInterval(target, s), 1L), n - 1L)
-    a <- s[p]; b <- s[p + 1L]
-    useB <- abs(b - target) <= abs(a - target)
-    dist <- ifelse(useB, abs(b - target), abs(a - target))
-    idx <- ord[ifelse(useB, p + 1L, p)]
-  }
-  if (length(dist) && max(dist) > tol)
-    stop(sprintf("coordinate alignment failed: max offset %.4g deg", max(dist)))
-  idx
-}
-
-find_nc <- function(dir, prefix, crop) {
-  f <- list.files(dir, pattern = paste0(prefix, crop, "[.]nc$"),
-                  full.names = TRUE, recursive = TRUE)
-  if (length(f) == 0) stop("no file for crop '", crop, "' under ", dir)
-  f[1]
-}
 col_ramp <- colorRampPalette(c("#f7f7f7", "#d1e5f0", "#67a9cf", "#2166ac",
                                "#fddbc7", "#ef8a62", "#b2182b"))(100)
 area_ramp <- colorRampPalette(c("#f7fbff", "#c6dbef", "#6baed6", "#2171b5",
@@ -111,33 +65,9 @@ flag <- function(ok) ifelse(ok, "OK", "!")
 # ----------------------------------------------------------------------------
 # Map overlays: coastline (maps) + country borders (from the country mask)
 # ----------------------------------------------------------------------------
-get_country_mask <- function(lon05, lat05, factor) {
-  if (file.exists(MASK_CACHE)) {
-    m <- readRDS(MASK_CACHE)
-    if (!is.null(attr(m, "lon")) &&
-        isTRUE(all.equal(as.numeric(attr(m, "lon")), as.numeric(lon05))) &&
-        isTRUE(all.equal(as.numeric(attr(m, "lat")), as.numeric(lat05))))
-      return(m)
-  }
-  cf <- list.files(CROPGRIDS_DIR, pattern = "Countries_[0-9]+[.]nc$",
-                   full.names = TRUE, recursive = TRUE)[1]
-  if (is.na(cf)) return(NULL)
-  nc <- nc_open(cf)
-  cvar <- setdiff(names(nc$var), c("lon", "lat", "longitude", "latitude"))[1]
-  clon <- ncvar_get(nc, "lon"); clat <- ncvar_get(nc, "lat")
-  code <- ncvar_get(nc, cvar)
-  nc_close(nc)
-  cc <- modal_country(code, factor)
-  clon05 <- block_coord(clon, factor); clat05 <- block_coord(clat, factor)
-  li <- nearest_axis(lon05, clon05, wrap = TRUE, tol = 0.4)
-  ai <- nearest_axis(lat05, clat05, wrap = FALSE, tol = 0.4)
-  m <- cc[li, ai, drop = FALSE]
-  attr(m, "lon") <- lon05; attr(m, "lat") <- lat05
-  if (dir.create(dirname(MASK_CACHE), recursive = TRUE, showWarnings = FALSE) ||
-      TRUE) try(saveRDS(m, MASK_CACHE), silent = TRUE)
-  m
-}
-
+# Read-only use of the shared mask: gap-fill owns the cache, and a verification
+# tool must not be able to leave a rebuilt mask behind for the product to use.
+country_mask <- NULL
 add_country_borders <- function(mask, lon, lat, col = BORDER_COL, lwd = BORDER_LWD) {
   dlon <- abs(lon[2] - lon[1]); dlat <- abs(lat[2] - lat[1])
   nr <- nrow(mask); nc <- ncol(mask)
@@ -216,26 +146,38 @@ draw_report <- function(blocks, x = 0.035, cex = 0.85, line = 0.03) {
 # ----------------------------------------------------------------------------
 country_mask <- NULL
 for (crop in CROPS) {
-  npk <- nc_open(find_nc(NPKGRIDS_DIR, "NPKGRIDSv[0-9.]+_", crop))
+  if (!(crop %in% names(npk_files)) || !(crop %in% names(cg_files))) {
+    warning(crop, ": no native NPKGRIDS or CROPGRIDS file of the pinned ",
+            "version - skipped"); next
+  }
+  npk <- nc_open(npk_files[[crop]])
   lon <- ncvar_get(npk, "lon"); lat <- ncvar_get(npk, "lat")
-  nat <- ncvar_get(npk, paste0(NUTRIENT, "rate"))
+  nat <- orient_lonlat(ncvar_get(npk, paste0(NUTRIENT, "rate")), lon, lat,
+                       paste0(crop, " native ", NUTRIENT, "rate"))
   nat[nat < 0 | !is.finite(nat)] <- NA
   nc_close(npk)
 
-  cwg <- nc_open(find_nc(CROPGRIDS_DIR, "CROPGRIDSv[0-9.]+_", crop))
-  area <- ncvar_get(cwg, WEIGHT_VAR)
-  croparea <- try(ncvar_get(cwg, "croparea"), silent = TRUE)
+  cwg <- nc_open(cg_files[[crop]])
+  clon <- ncvar_get(cwg, "lon"); clat <- ncvar_get(cwg, "lat")
+  area <- orient_lonlat(ncvar_get(cwg, WEIGHT_VAR), clon, clat,
+                        paste0(crop, " ", WEIGHT_VAR))
+  croparea <- try(orient_lonlat(ncvar_get(cwg, "croparea"), clon, clat,
+                               paste0(crop, " croparea")), silent = TRUE)
   nc_close(cwg)
 
-  agg <- nc_open(file.path(AGG_DIR, paste0("NPKGRIDS_0p5deg_", crop, ".nc")))
+  agg_file <- file.path(AGG_DIR, paste0("NPKGRIDS_0p5deg_", crop, ".nc"))
+  agg <- nc_open(agg_file)
   lon_a <- ncvar_get(agg, "lon"); lat_a <- ncvar_get(agg, "lat")
-  ag <- ncvar_get(agg, paste0(NUTRIENT, "rate"))
-  area_a <- ncvar_get(agg, WEIGHT_VAR)
+  ag <- npk_get_var(agg, paste0(NUTRIENT, "rate"), agg_file)
+  area_a <- npk_get_var(agg, WEIGHT_VAR, agg_file)
   nc_close(agg)
 
-  if (is.null(country_mask)) {
-    country_mask <- get_country_mask(lon_a, lat_a, AGG_FACTOR <- nrow(nat) / length(lon_a))
-  }
+  # borders for the maps, from the shared mask build, on the PRODUCT grid and
+  # with AGG_FACTOR - never inferred from an array whose orientation this tool
+  # has not checked - and read-only: gap-fill owns that cache.
+  if (is.null(country_mask))
+    country_mask <- npk_country_mask(lon_a, lat_a, AGG_FACTOR,
+                                     write_cache = FALSE, required = FALSE)
 
   gf_file <- file.path(GAP_DIR, paste0("NPKGRIDS_0p5deg_gapfilled_", crop, ".nc"))
   have_gf <- file.exists(gf_file)
@@ -249,7 +191,9 @@ for (crop in CROPS) {
   nr <- range(nat, na.rm = TRUE); eps <- 1e-6
 
   # ---- aggregation checks ----
-  ok <- area > 0 & is.finite(nat) & nat >= 0
+  # is.finite(area) matters: a fill value in the area field would otherwise make
+  # `ok` NA there, area[ok] return an NA, and the if() below an NA condition.
+  ok <- is.finite(area) & area > 0 & is.finite(nat) & nat >= 0
   mass_nat <- sum((nat * area)[ok], na.rm = TRUE) / 1e6
   ok_a <- is.finite(ag) & is.finite(area_a)
   mass_agg <- sum((ag * area_a)[ok_a], na.rm = TRUE) / 1e6
@@ -258,7 +202,7 @@ for (crop in CROPS) {
   grown <- sum(is.finite(ag) & is.finite(area_a) & area_a > 0)
   grown_na <- sum(is.na(ag) & is.finite(area_a) & area_a > 0)
   mean_aw <- if (sum(area[ok]) > 0) sum((nat * area)[ok]) / sum(area[ok]) else NA_real_
-  # native N rates that the harvarea>0 gate drops (rate present, no harvested area)
+  # native N rates that the WEIGHT_VAR > 0 gate drops (rate present, no area)
   dropped_pos <- sum(nat > 0 & (is.na(area) | area <= 0), na.rm = TRUE)
   # grown (0.5deg) cells that fall outside the country/land mask (alignment check)
   grown_offmask <- if (!is.null(country_mask))
@@ -283,12 +227,18 @@ for (crop in CROPS) {
     lvl0 <- sum(lvl == 0, na.rm = TRUE); lvl1 <- sum(lvl == 1, na.rm = TRUE)
     lvl2 <- sum(lvl == 2, na.rm = TRUE); lvl3 <- sum(lvl == 3, na.rm = TRUE)
     nland <- sum(land)
-    # grown cells that carry an own value or were omitted for low quality: with
-    # every data-backed value kept, these two must account for all grown cells
+    # "grown" here is a cropped cell that HAS an aggregated NPKGRIDS rate
+    # (is.finite(ag) above), and the level records the decision taken for it: with
+    # every data-backed value kept, such a cell is either level 0 (own value
+    # stands) or level 3 (omitted, self-fill only) - so those two must account for
+    # all of them, and a grown cell with any other level, or with no level at all,
+    # means the accounting is broken. (A cropped cell with no aggregated rate at
+    # all is not "grown" here: it holds a fill value, level 1 or 2.)
     grown_cell <- is.finite(ag) & is.finite(area_a) & area_a > 0
     # grown cells omitted for low quality (self-fill-only cells, level 3)
     lvl3_grown <- sum(lvl == 3 & grown_cell, na.rm = TRUE)
     cover_na <- sum(is.na(gf) & land)
+    grown_nolevel <- sum(grown_cell & is.na(lvl), na.rm = TRUE)
     i0 <- which(lvl == 0 & is.finite(ag) & is.finite(gf))
     preserved <- if (length(i0)) max(abs(gf[i0] - ag[i0])) else 0
     oob_gf <- sum(gf < nr[1] - eps | gf > nr[2] + eps, na.rm = TRUE)
@@ -297,7 +247,7 @@ for (crop in CROPS) {
 
   expl_agg <- strwrap(paste0(
     "Native 0.05deg ", NUTRIENT, " rates aggregated to 0.5deg as an ",
-    "area-weighted mean (weights = CROPGRIDS harvested area) over each 0.5deg ",
+    "area-weighted mean (weights = CROPGRIDS ", WEIGHT_VAR, ") over each 0.5deg ",
     "cell (10x10 native cells). A mean conserves mass and cannot exceed its ",
     "inputs."), width = 100)
   expl_gf <- strwrap(paste0(
@@ -338,9 +288,9 @@ for (crop in CROPS) {
       list(type = "table", header = c("check", "result", "status"), rows = list(
         c("NA on filled land", sprintf("%d", cover_na), flag(cover_na == 0)),
         c("grown cells accounted",
-          sprintf("lvl0 %d + lvl3grown %d / grown %d | max|lvl0-agg| %.3g (expected >0: lvl0 is data-backed-only mean)",
-                  lvl0, lvl3_grown, grown, preserved),
-          flag((lvl0 + lvl3_grown) == grown)),
+          sprintf("lvl0 %d + lvl3grown %d / grown %d | no level %d | max|lvl0-agg| %.3g (expected >0: lvl0 is data-backed-only mean)",
+                  lvl0, lvl3_grown, grown, grown_nolevel, preserved),
+          flag((lvl0 + lvl3_grown) == grown && grown_nolevel == 0)),
         c("gap-filled within range", sprintf("OOB %d", oob_gf), flag(oob_gf == 0)),
         c("grown cells off land-mask", sprintf("%d", grown_offmask),
           flag(!is.na(grown_offmask) && grown_offmask == 0)),
@@ -351,7 +301,8 @@ for (crop in CROPS) {
       text = "Gap-filled output not found - run gapfill_npkgrids_0p5deg.R.")))
   }
   blocks <- c(blocks, list(list(type = "body", text = strwrap(paste0(
-    "Panels: A native rate, B harvested area used as the weight (log10 ha), ",
+    "Panels: A native rate, B the ", WEIGHT_VAR, " area used as the weight ",
+    "(log10 ha), ",
     "C area-weighted aggregation, D gap-fill.  LIGHT GREEN = missing (NA), ",
     "distinct from a true zero rate (lowest colour band).  Dark thin lines are ",
     "coastlines; light grey is the 0.5deg country mask the gap-fill snapped to.  ",
@@ -367,7 +318,7 @@ for (crop in CROPS) {
   lat_d <- block_coord(lat, DISPLAY_FACTOR)
   nat_d <- block_mean(nat, DISPLAY_FACTOR)          # display-downsampled rate
   area_pos <- ifelse(is.finite(area) & area > 0, area, 0)  # drop ocean/negative fill
-  area_d <- log10(1 + block_sum(area_pos, DISPLAY_FACTOR))  # display total harvested area
+  area_d <- log10(1 + block_sum(area_pos, DISPLAY_FACTOR))  # display total weight
   rate_zlim <- {
     cc <- c(nat_d[is.finite(nat_d)], ag[is.finite(ag)],
             if (have_gf) gf[is.finite(gf)])
@@ -397,7 +348,7 @@ for (crop in CROPS) {
   draw_map(lon_d, lat_d, nat_d, rate_zlim, col_ramp,
            paste0("A  native ", NUTRIENT, " rate 0.05deg  (", crop, ")"), legend = FALSE)
   draw_map(lon_d, lat_d, area_d, area_zlim, area_ramp,
-           paste0("B  CROPGRIDS harvested area (weight), log10 ha"), legend = TRUE)
+           paste0("B  CROPGRIDS ", WEIGHT_VAR, " (weight), log10 ha"), legend = TRUE)
   draw_map(lon_a, lat_a, ag, rate_zlim, col_ramp,
            paste0("C  aggregated ", NUTRIENT, " 0.5deg (area-weighted mean)"), legend = FALSE)
   if (have_gf) {

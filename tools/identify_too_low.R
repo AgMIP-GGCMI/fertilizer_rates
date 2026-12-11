@@ -33,8 +33,11 @@
 #   source("tools/identify_too_low.R")
 # Crops, paths and the SUSPECT test come from
 # npkgrids_pipeline_settings.R; THRESHOLDS below is tool-local.
-# Requires the 0.5 deg country mask cache built by gapfill_npkgrids_0p5deg.R
-# (skips the country sections when absent).
+# INFORMATIVELY ONLY: nothing computed here enters the products. Both hand-offs
+# (suspects.rds, quality_summary.rds) are rewritten on every run, and only
+# tools/report_npkgrids_product.R reads them, to print the low populations this
+# test names. The 0.5 deg country mask comes from npk_country_mask(), the same
+# build gap-fill uses (no mask file -> the country sections are skipped).
 # ============================================================================
 suppressMessages(library(ncdf4))
 
@@ -51,47 +54,17 @@ if (!file.exists(.np_cfg)) .np_cfg <- "../npkgrids_pipeline_settings.R"
 if (!file.exists(.np_cfg))
   stop("npkgrids_pipeline_settings.R not found - run from the repository root")
 source(.np_cfg)
-MASK_CACHE <- file.path(GAP_DIR, "country_mask_0p5deg.rds")
 FACTOR <- AGG_FACTOR
-
-# ---- helpers (conventions as in aggregate_npkgrids_0p5deg.R) ---------------
-orient_lonlat <- function(mat, lon, lat, label) {
-  nr <- nrow(mat); nc <- ncol(mat); nl <- length(lon); na <- length(lat)
-  if (nr == nl && nc == na) return(mat)
-  if (nr == na && nc == nl) { message("transposing ", label); return(t(mat)) }
-  stop("incompatible dims for ", label)
-}
-block_coord <- function(coord, factor) colMeans(matrix(coord, nrow = factor))
-# Nearest index on `axis` for each value of x. Both may be unsorted (a wrapped
-# -180-based axis jumps at 0 after %% 360), so sort the query for findInterval
-# and map the result back.
-nearest_idx <- function(x, axis, wrap = FALSE, tol = 0.4) {
-  if (wrap) { axis <- axis %% 360; x <- x %% 360 }
-  o  <- order(x)
-  xs <- x[o]
-  s  <- order(axis)                    # axis -> sorted position map
-  ax <- axis[s]
-  i  <- pmin(pmax(findInterval(xs, ax), 1L), length(ax) - 1L)
-  pick <- ifelse(abs(ax[i] - xs) <= abs(ax[i + 1L] - xs), s[i], s[i + 1L])
-  if (max(abs(axis[pick] - xs)) > tol)
-    stop(sprintf("axis alignment off by %.3f deg", max(abs(axis[pick] - xs))))
-  res <- integer(length(x)); res[o] <- pick
-  res
-}
-wmean  <- function(x, w) sum(x * w) / sum(w)
-wquant <- function(x, w, probs) {          # weighted empirical quantiles
-  o <- order(x); x <- x[o]; w <- w[o]
-  cw <- (cumsum(w) - 0.5 * w) / sum(w)
-  approx(cw, x, xout = probs, rule = 2)$y
-}
 
 setlab <- c("0/none", "1 MFM", "2 FUBC_IDV", "3 FUBC_AGG", "4 HFUBC", "5 US",
   "6 BY", "7 GB", "8 AU", "9 IDV+HFUBC", "10 NEIGHBOR", "11 CROPGROUP")
 
 # ---- crop selection ---------------------------------------------------------
-npk_all <- list.files(NPKGRIDS_DIR, pattern = "NPKGRIDSv[0-9.]+_.*[.]nc$",
-  recursive = TRUE)
-ALL_CROPS <- sort(unique(sub(".*NPKGRIDSv[0-9.]+_(.*)[.]nc$", "\\1", npk_all)))
+# One dataset version per raw directory, the one its data.json names, so the
+# rates and the areas assessed here come from the same vintage as the products.
+npk_all <- npk_crop_files(NPKGRIDS_DIR, "NPKGRIDS", "NPKGRIDS")
+cg_all  <- npk_crop_files(CROPGRIDS_DIR, "CROPGRIDS", "CROPGRIDS")
+ALL_CROPS <- names(npk_all)
 crops <- if (identical(CROPS, "all")) ALL_CROPS else
   if (identical(CROPS, "ggcmi")) GGCMI_CROPS else CROPS
 unknown <- setdiff(crops, ALL_CROPS)
@@ -100,6 +73,9 @@ if (length(unknown))
 crops <- intersect(crops, ALL_CROPS)
 if (!length(crops))
   stop("no crops to assess among the NPKGRIDS files in ", NPKGRIDS_DIR)
+cat("Assessing", length(crops), "crop(s) from NPKGRIDS v",
+    attr(npk_all, "version"), "weighted by CROPGRIDS v",
+    attr(cg_all, "version"), "using", WEIGHT_VAR, "\n")
 
 suspects <- list()            # crop -> suspect low population (SUSPECT_FILE)
 qual_sum <- list()          # crop -> quality overview for the final report
@@ -109,13 +85,11 @@ for (crop in crops) {
   cat(sprintf("\n\n===================== %s =====================\n", crop))
 
   # ---- read native crop-nutrient layer + harvested area ----------------------
-  fnpk <- list.files(NPKGRIDS_DIR, pattern = paste0("NPKGRIDSv[0-9.]+_", crop,
-    "[.]nc$"), full.names = TRUE, recursive = TRUE)
-  fcg  <- list.files(CROPGRIDS_DIR, pattern = paste0("CROPGRIDSv[0-9.]+_", crop,
-    "[.]nc$"), full.names = TRUE, recursive = TRUE)
-  if (length(fnpk) != 1 || length(fcg) != 1) {
-    warning(sprintf("crop %s: expected one NPKGRIDS and one CROPGRIDS file, found %d / %d -- skipped",
-      crop, length(fnpk), length(fcg)))
+  fnpk <- npk_file_for(npk_all, crop); fcg <- npk_file_for(cg_all, crop)
+  if (is.null(fnpk) || is.null(fcg)) {
+    warning("crop ", crop, ": no ",
+            if (is.null(fnpk)) "NPKGRIDS" else "CROPGRIDS",
+            " file of the pinned version -- skipped")
     next
   }
 
@@ -186,16 +160,18 @@ for (crop in crops) {
       100 * sum(a[bd]) / sum(a[data_set]), sum(a[bf]) / 1e6))
   }
 
-  # ---- country codes of the native cells (0.5 deg mask cache, optional) -------
+  # ---- country codes of the native cells (0.5 deg mask, same build as gapfill) -
   cv <- NULL                                 # country code per valid native cell
-  if (file.exists(MASK_CACHE)) {
-    cm <- readRDS(MASK_CACHE)
-    blo <- block_coord(lon, FACTOR); bla <- block_coord(lat, FACTOR)
-    colmap <- nearest_idx(blo, attr(cm, "lon"), wrap = TRUE)
-    rowmap <- nearest_idx(bla, attr(cm, "lat"))
-    cty <- cm[colmap[ceiling(seq_along(lon) / FACTOR)],
-              rowmap[ceiling(seq_along(lat) / FACTOR)]]      # native lon x lat
+  cm <- npk_country_mask(block_coord(lon, FACTOR), block_coord(lat, FACTOR),
+                         FACTOR, write_cache = FALSE, required = FALSE)
+  if (!is.null(cm)) {
+    # every native cell belongs to the 0.5 deg cell whose centre is nearest
+    cty <- cm[nearest_axis(lon, attr(cm, "lon"), wrap = TRUE),
+              nearest_axis(lat, attr(cm, "lat"))]
     cv <- as.character(c(cty[v]))
+  } else {
+    cat("\nE. country section skipped (no Countries_<year>.nc under",
+        CROPGRIDS_DIR, ")\n")
   }
 
   # ---- E: where the sub-threshold area lies (by country) ----------------------
@@ -211,26 +187,34 @@ for (crop in crops) {
         collapse = " ")))
     }
   } else {
-    cat("\nE. country section skipped (", MASK_CACHE, " missing)\n", sep = "")
+    cat("\nE. country section skipped (no country mask available)\n")
   }
 
-  # ---- F: same candidates on the 0.5deg aggregated product --------------------
+  # ---- F: same candidates on the 0.5 deg aggregated INPUT (pre-gap-fill) -------
+  # This is the aggregated input, NOT the product: every grown cell is here,
+  # including the ones gap-fill later omits for low quality and the ones it
+  # fills. What the final product holds under a threshold is measured there, by
+  # tools/report_npkgrids_product.R, which reads the product files.
   ar <- aa <- NULL; va <- NULL            # kept for the suspect statistics below
   fagg <- file.path(AGG_DIR, paste0("NPKGRIDS_0p5deg_", crop, ".nc"))
   if (file.exists(fagg)) {
     na_ <- nc_open(fagg)
-    ar <- ncvar_get(na_, paste0(NUTRIENT, "rate")); aa <- ncvar_get(na_, WEIGHT_VAR)
+    ar <- npk_get_var(na_, paste0(NUTRIENT, "rate"))
+    aa <- npk_get_var(na_, WEIGHT_VAR)
     nc_close(na_)
     va <- is.finite(aa) & aa > 0 & is.finite(ar) & ar >= 0
-    cat(sprintf("\nF. 0.5deg aggregated product: %d grown cells, %.1f Mha\n",
+    cat(sprintf("\nF. 0.5deg aggregated input (pre-gap-fill): %d grown cells, %.1f Mha\n",
       sum(va), sum(aa[va]) / 1e6))
     qs <- wquant(ar[va], aa[va], c(0.01, 0.05, 0.1, 0.25, 0.5))
     cat(sprintf("   quantiles: p1 %5.2f | p5 %5.2f | p10 %5.2f | p25 %5.2f | p50 %6.1f\n",
       qs[1], qs[2], qs[3], qs[4], qs[5]))
     for (t in THRESHOLDS)
-      cat(sprintf("   area below T=%4.0f: %7.2f Mha (%4.1f%%) in %d cells\n",
+      cat(sprintf("   input area below T=%4.0f: %7.2f Mha (%4.1f%%) in %d cells\n",
         t, sum(aa[va & ar < t]) / 1e6,
         100 * sum(aa[va & ar < t]) / sum(aa[va]), sum(va & ar < t)))
+  } else {
+    cat("\nF. no aggregated input for", crop, "in", AGG_DIR,
+        "(run aggregate_npkgrids_0p5deg.R)\n")
   }
 
   # ---- SUSPECT: low-population test + quality summary persist -----------------
@@ -254,17 +238,20 @@ for (crop in crops) {
   # a pile reaching up to the fence is real low-input management and is not
   # named. Candidates only grow with k while the fence is fixed, so one gate
   # after the loop decides.
-  # What is written to SUSPECT_FILE: the threshold, the test statistics, the
-  # share of the crop's area it covers, the countries that hold that area and
-  # how much of the 0.5 deg product lies under it. Metrics also persist in
-  # QUALITY_SUMMARY_FILE for tools/report_npkgrids_product.R.
+  # What is written to SUSPECT_FILE: the threshold (NA when nothing is named),
+  # the test statistics, the share of the crop's native data-backed area it
+  # covers, the countries that hold that area, and how much of the AGGREGATED
+  # INPUT lies under it. What the final product holds under the threshold is not
+  # measured here - this stage runs before the product exists - but by
+  # tools/report_npkgrids_product.R, from the product files themselves. Metrics
+  # also persist in QUALITY_SUMMARY_FILE for the same report.
   data_area <- sum(a[data_set])
   tail_frac <- if (data_area > 0)
     sum(a[data_set & r < SUSPECT_TAIL_RATE]) / data_area else 0  # descriptive
   thr <- NA_real_; note_txt <- NA_character_
   fence <- NA_real_; pile_pct <- NA_real_; q1_log <- q3_log <- NA_real_
   ctab <- NULL                           # countries holding the named area
-  below_mha <- below_pct <- NA_real_     # product area under the threshold
+  input_below_mha <- input_below_pct <- NA_real_   # aggregated input, not product
   if (isTRUE(SUSPECT_IDENTIFY)) {
     thr <- 0
     if (data_area <= 0) {
@@ -340,10 +327,14 @@ for (crop in crops) {
       if (is.na(fence)) "n/a" else sprintf("%.1f kg N/ha", fence)))
 
     # ---- where the named population sits --------------------------------------
-    # Countries of the native grid that hold the area under the threshold, and
-    # how much of the 0.5 deg product lies under it. Reported, not acted on:
-    # gapfill_npkgrids_0p5deg.R keeps those values, NPKGRIDS gives no way to
-    # tell them from genuinely low-input agriculture (see the header).
+    # Countries of the NATIVE grid that hold the data-backed area under the
+    # threshold, and how much of the aggregated 0.5 deg INPUT lies under it.
+    # Reported, not acted on: gapfill_npkgrids_0p5deg.R keeps those values,
+    # NPKGRIDS gives no way to tell them from genuinely low-input agriculture
+    # (see the header). Both figures are INPUT-side measures: the country table
+    # sums NATIVE data-backed cells and the total sums AGGREGATED input cells, so
+    # neither is the final product area - the report states that base and adds
+    # the product-side measurement.
     if (thr > 0 && !is.null(cv)) {
       dm <- data_set & !is.na(cv)                   # data-backed, country known
       bm <- dm & r < thr
@@ -372,16 +363,21 @@ for (crop in crops) {
     }
     if (thr > 0 && !is.null(va) && sum(aa[va]) > 0) {
       b <- va & ar < thr
-      below_mha <- sum(aa[b]) / 1e6
-      below_pct <- 100 * sum(aa[b]) / sum(aa[va])
-      cat(sprintf("      in the 0.5deg product: %.2f Mha (%.1f%% of grown area, %d cells) under %g\n",
-        below_mha, below_pct, sum(b), thr))
+      input_below_mha <- sum(aa[b]) / 1e6
+      input_below_pct <- 100 * sum(aa[b]) / sum(aa[va])
+      cat(sprintf("      in the aggregated input (pre-gap-fill): %.2f Mha (%.1f%% of grown area, %d cells) under %g; the report measures the product itself\n",
+        input_below_mha, input_below_pct, sum(b), thr))
     }
-    suspects[[crop]] <- list(threshold = thr, note = note_txt,
-                             q1 = q1_log, q3 = q3_log, fence = fence,
-                             pile_pct = pile_pct, countries = ctab,
-                             product_below_mha = below_mha,
-                             product_below_pct = below_pct)
+    thr_named <- thr > 0            # translate the 0 sentinel before persisting
+    suspects[[crop]] <- list(
+      threshold = if (thr_named) thr else NA_real_,
+      note = note_txt,
+      q1 = q1_log, q3 = q3_log, fence = fence,
+      pile_pct = pile_pct, countries = ctab,
+      # aggregated-input measures: the product-side area under the threshold is
+      # measured by the report, which reads the product files
+      input_below_mha = input_below_mha,
+      input_below_pct = input_below_pct)
   }
 
   qual_sum[[crop]] <- list(
@@ -393,7 +389,8 @@ for (crop in crops) {
     below_mha       = vapply(THRESHOLDS, function(t)
       sum(a[data_set & r < t]) / 1e6, numeric(1)),
     tail_pct        = 100 * tail_frac,             # data area < SUSPECT_TAIL_RATE
-    suspect_threshold = thr,                       # 0 = nothing named
+    # isTRUE: with SUSPECT_IDENTIFY off, thr is still NA and `if (NA > 0)` errors
+    suspect_threshold = if (isTRUE(thr > 0)) thr else NA_real_,  # NA = none named
     suspect_q1        = q1_log,                    # test 2 inputs, kg N/ha
     suspect_q3        = q3_log,
     suspect_fence     = fence,                     # test 2: lower Tukey fence
@@ -402,18 +399,26 @@ for (crop in crops) {
   )
 }
 
-if (isTRUE(SUSPECT_IDENTIFY) && length(suspects)) {
-  saveRDS(suspects, SUSPECT_FILE)
-  cat(sprintf("\nWrote the suspect low populations to %s\n", SUSPECT_FILE))
-  cat("These are reported only - gapfill_npkgrids_0p5deg.R keeps every",
-      "\ndata-backed value, so the products do not depend on this stage.\n",
-      sep = "")
-}
+# ---- hand-offs: rewritten in full, stamped with what produced them ----------
+# Always written, even when nothing was named or the identification switch is
+# off, so a report can never print figures a previous run left behind. The stamp
+# carries the test parameters actually in force, which is what the report prints.
+npk_write_rds(suspects, SUSPECT_FILE, extra = list(
+  identified = isTRUE(SUSPECT_IDENTIFY),
+  crops_ran = names(suspects),
+  params = list(tail_rate = SUSPECT_TAIL_RATE, tail_share = SUSPECT_TAIL_SHARE,
+                gap_bin = SUSPECT_GAP_BIN, gap_share = SUSPECT_GAP_SHARE,
+                gap_bins = SUSPECT_GAP_BINS, body_share = SUSPECT_BODY_SHARE,
+                fence_k = SUSPECT_FENCE_K)))
+cat("\nRewrote the suspect low populations (informational only, no",
+    "\nproduct value depends on them) to", sQuote(SUSPECT_FILE), "\n")
+if (!isTRUE(SUSPECT_IDENTIFY))
+  cat("SUSPECT_IDENTIFY is off: the file was written EMPTY so that no report",
+      "\nreads a previous run's thresholds.\n")
 
-if (length(qual_sum)) {
-  saveRDS(qual_sum, QUALITY_SUMMARY_FILE)
-  cat(sprintf("\nWrote per-crop quality summary to %s\n", QUALITY_SUMMARY_FILE))
-}
+npk_write_rds(qual_sum, QUALITY_SUMMARY_FILE,
+              extra = list(crops_ran = names(qual_sum)))
+cat(sprintf("Rewrote per-crop quality summary to %s\n", QUALITY_SUMMARY_FILE))
 
 cat("\nReading the result: NPKGRIDS is spatialized per subnational unit, so a\n",
   "low population appears as large uniform patches of native cells, which is\n",
@@ -421,3 +426,14 @@ cat("\nReading the result: NPKGRIDS is spatialized per subnational unit, so a\n"
   "that it is wrong - the area it covers is printed as a measurement, and only",
   "\na national or global N total (FAOSTAT RFN, IFASTAT) could say whether such",
   "\na country total is too low, which this pipeline does not fetch.\n", sep = "")
+cat("INFORMATIONAL ONLY - none of this affects the products, which keep every\n",
+  "data-backed value. One rule for all crops, no per-crop tuning; the one\n",
+  "parameter set in force (npkgrids_pipeline_settings.R):\n",
+  sprintf("  bins of %g kg N/ha, near-empty below %g%% of the data area, %d",
+          SUSPECT_GAP_BIN, 100 * SUSPECT_GAP_SHARE, SUSPECT_GAP_BINS),
+  " consecutive\n  near-empty bin(s) make a gap; a named pile holds >= ",
+  sprintf("%g%%", 100 * SUSPECT_TAIL_SHARE), " of the data area and the main ",
+  "distribution\n  >= ", sprintf("%g%%", 100 * SUSPECT_BODY_SHARE),
+  " above the gap; extremity gate: below Q1 - ",
+  sprintf("%g", SUSPECT_FENCE_K), " x IQR of the area-weighted log rates.\n",
+  sep = "")

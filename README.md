@@ -90,7 +90,7 @@ omit low quality + gap-fill  ->  verify  ->  final report
 |---|---|---|
 | download | `download_nguyen_2024_npkgrids.R`, `download_tang_2024_CROPGRIDS.R` | raw 0.05° `.nc` trees + `data.json` provenance |
 | aggregate | `aggregate_npkgrids_0p5deg.R` | `AGG_DIR/NPKGRIDS_0p5deg_<crop>.nc` |
-| flag suspects | `tools/identify_too_low.R` | per-crop quality report + suspect low populations (`suspects.rds`), reported only |
+| flag suspects | `tools/identify_too_low.R` | per-crop quality report + suspect low populations (`suspects.rds`, `quality_summary.rds`); informational only, rewritten in full on every run |
 | gap-fill | `gapfill_npkgrids_0p5deg.R` | `GAP_DIR/NPKGRIDS_0p5deg_gapfilled_<crop>.nc` |
 | verify | `tools/check_npkgrids_aggregation.R` | per-crop report PDF + 2×2 maps in `PLOT_DIR` |
 | report | `tools/report_npkgrids_product.R` | final product report (PDF + CSVs) in `REPORT_DIR` |
@@ -111,11 +111,23 @@ pipeline follows:
   `NPKGRIDS_*_DIR` environment variable (e.g. in `.Renviron`);
 - crop list `CROPS <- "ggcmi"` (preset; also `"all"` or an explicit vector —
   GGCMI is the default everywhere);
-- nutrient (N), harvested-area weight, aggregation factor, reference year;
+- nutrient (N), the `WEIGHT_VAR` area weight (`"harvarea"` or `"croparea"`,
+  honoured by every stage: it names the variable read from the raw files, the
+  area variable each output file writes, and the name every reader asks for),
+  aggregation factor, reference year and the products' `_FillValue` (`MISSVAL`,
+  the ISIMIP convention `1e+20`);
 - the parameters of the low-population test that flags suspect rates for the
   report (`SUSPECT_GAP_*`, `SUSPECT_TAIL_SHARE`, `SUSPECT_BODY_SHARE`
   for separation, `SUSPECT_FENCE_K` for extremity, `SUSPECT_TAIL_RATE` for the
   descriptive tail). They influence the report only, never a product value.
+
+The settings file also sources `npkgrids_common_functions.R`, the helpers the
+stages share: the grid primitives (block sums and means, coordinate orientation
+and nearest-axis alignment, the modal-country resample), the area-weighted mean
+and quantiles, the input-file discovery that pins every per-crop read to the one
+dataset version the raw directory's `data.json` names (so rates and areas cannot
+come from different vintages), the shared country-mask build, and the stamped
+hand-off reader/writer used between stages.
 
 ### Download the data
 
@@ -140,7 +152,8 @@ generate, the rewrite reports that instead of dropping it silently.
 `aggregate_npkgrids_0p5deg.R` computes, per crop and per 0.5° cell (a 10×10
 group of native 0.05° cells), the harvested-area-weighted mean rate
 (`rate_out = Σ rate·area / Σ area`, NA where the cell has no growing area —
-mass-conserving) plus `harvarea`, the harvested area summed over the cell.
+mass-conserving) plus the weight itself summed over the cell, written under the
+name set by `WEIGHT_VAR` (`harvarea` by default).
 `load_npkgrids_base_rate()` in the ISIMIP4 script applies the same weighted
 mean where there is harvested area, but falls back to the unweighted mean of
 the cell's valid sub-cell rates where there is none; here such a cell stays NA
@@ -173,9 +186,9 @@ spatializes them onto crop area: the tabulated sources (`Nset` 2/3/4) are
 spread following the within-country pattern of the Mueller et al. fertilizer
 maps (paper Eq. 7), and `Nset` 1 cells come from that map itself, whose own
 totals are ~2000-vintage statistics spatialized on Monfreda masks. A country of
-several million cropped hectares at 3 kg N/ha can therefore be either an
-artefact of that spatialization or genuinely low-input agriculture, and nothing
-available here separates the two:
+several million cropped hectares whose rates sit at a few kg N/ha can therefore
+be either an artefact of that spatialization or genuinely low-input agriculture,
+and nothing available here separates the two:
 
 - **`Nqual` cannot.** It is `(Qk + Q_FAO + Q_IFA)/3` with
   `Q_x = 1 − min(1, |M − M_x|/M_x)` (paper Eq. 15–16): an *absolute* deviation
@@ -189,15 +202,18 @@ available here separates the two:
   outlier" is not a conclusion available from this data.
 - **Replacing the value is the larger error.** The only substitutes here are the
   national or global mean, which are not low-input numbers by construction:
-  putting a cropped-area world mean (~100 kg N/ha) on land whose own value is
-  3 kg N/ha invents a 30-fold increase rather than correcting a suspect one.
+  putting one of them on land whose own data-backed value is a small fraction of
+  it invents an increase of about the size it is meant to correct.
 
 The stage therefore **names and sizes** low populations, and
 `gapfill_npkgrids_0p5deg.R` keeps every data-backed value it is given. What it
 reports per crop (`tools/identify_too_low.R`; sections A–F describe the
-distribution, the SUSPECT section runs the two tests, `GAP_DIR/suspects.rds`
-carries the threshold, the countries that hold the area under it and their own
-means, and the product area below it):
+distribution, the SUSPECT section runs the two tests, and `GAP_DIR/suspects.rds`
+carries the threshold with the rationale that named it, the test statistics, the
+countries holding that area measured on the *native* cells and the area below it
+in the *aggregated input*; the product-area figures are measured by
+`tools/report_npkgrids_product.R` from the product files, because this stage runs
+before they exist):
 
 > a low population is named when it is **both separated and extreme** on the
 > crop's own data-backed rates:
@@ -240,12 +256,18 @@ Omission is limited to cells that hold no own information at all (level 3):
 those contain NPKGRIDS' own interpolation, so nothing measured is lost by
 filling them. A data-backed value is never discarded.
 
-The 0.5° country mask (modal country per 0.5° cell) is cached in
-`GAP_DIR/country_mask_0p5deg.rds`. Country names come from that same mask file,
+The 0.5° country mask (modal country per 0.5° cell) is built from
+`Countries_<year>.nc` by the shared `npk_country_mask()` helper and cached in
+`GAP_DIR/country_mask_0p5deg.rds`; it is rebuilt when the grid or the mask file
+changes, and only the gap-fill stage writes the cache - the check and diagnostic
+tools read it. Country names come from that same mask file,
 which carries its code list in a global attribute: `tools/country_names.R` reads
 it (ncdf4 returns that one attribute as NULL, so it is taken from the file's own
 bytes) and caches it as `GAP_DIR/country_codes.csv`. Without names, the reports
-list cells as `country <code>`; no product value depends on the list.
+list cells as `country <code>`; no product value depends on the list. The grid
+values are CROPGRIDS' own country numbers, not the UNSD m49 codes that the same
+attribute lists next to them, so a cell is labelled through that list and never
+as an m49 code.
 
 ### Final report
 
@@ -255,34 +277,47 @@ package in `REPORT_DIR`:
 - **`NPKGRIDS_phase4_report.pdf`** — an overview text page; a charts page
   (native crop area by `Nset` quality, grown area by gap-fill reason);
   **immediately after the charts, a quality + suspect table** (per crop: area,
-  data-backed %, Nqual, tail %, the area of the named pile, Q1, the crop's
-  fence, the suspect threshold and the product area under it) **and the per-crop
-  justifications**, naming the countries that hold the suspect area with their
-  own means and stating that those values are kept; then per crop two pages:
+  data-backed %, Nqual, the descriptive tail %, the area of the named pile, Q1,
+  the crop's fence, the suspect threshold and the product area under it) **and
+  the per-crop justifications**, each marked informational-only, naming the
+  countries that hold the suspect area with their own means, splitting the area
+  under the threshold into what keeps its own data-backed value (level 0), what
+  holds a fill value (levels 1-2) and what had its own low rate replaced by the
+  fill (level 3), and printing the test parameters that produced the figures;
+  then per crop two pages:
   maps (original product, final product on the same colour scale,
   final − original, gap-fill level map) and a text page stating that crop's
   suspect status, the gap-fill reasons per level, the countries per reason
   (named from the mask file's own country list, see above), and a
   final-vs-original comparison on the original crop cells (area-weighted mean,
-  quantiles, total N, cells).
+  quantiles, total N, cells) plus the coverage over all land cells.
 - **`level_accounting.csv`** — cells and grown area per gap-fill level × crop.
 - **`quality_overview.csv`** — per-crop quality metrics, the low-population test
-  result (quartiles, fence, named threshold, area under it) and the
-  justifications.
+  result (quartiles, fence, named threshold), the product area under it split
+  into `kept_below_mha` / `filled_below_mha` / `replaced_below_mha`, the same
+  threshold measured on the aggregated input (`input_below_mha` /
+  `input_below_pct`) and the justifications.
 
 The report reads the stage summaries that the identify and gap-fill stages
 write next to the products (`GAP_DIR/quality_summary.rds`,
-`GAP_DIR/suspects.rds`, `GAP_DIR/gapfill_summary.rds`); the level statistics
-always come from the product files themselves, and sections whose summary is
-missing are skipped with a note in the PDF. Because the products depend on no
-identification result, a report can never disagree with the product it describes.
+`GAP_DIR/suspects.rds`, `GAP_DIR/gapfill_summary.rds`). Each carries the
+settings its stage ran with and is rewritten in full, so a summary from a
+superseded run - or one older than the products - is reported as outdated rather
+than printed as fact. The level statistics always come from the product files
+themselves, and sections whose summary is missing are skipped with a note in the
+PDF. Because the products depend on no identification result, a report can never
+disagree with the product it describes.
 
 ### Verification and box diagnostics
 
 `tools/check_npkgrids_aggregation.R` writes a per-crop PDF: mass conservation
-(native vs aggregated), range checks, level accounting (every grown cell must
-be level 0 or 3) and 2×2 maps (native / aggregated / gap-filled). For
-cell-level debugging in a lon/lat box, edit the settings at the top of
+(native vs aggregated), range checks, level accounting and 2×2 maps (native /
+aggregated / gap-filled). The level-accounting row checks that the level-0 and
+level-3 cells account for every cropped cell that has an aggregated NPKGRIDS
+rate — with every data-backed value kept, such a cell either keeps its own value
+(level 0) or is omitted as low quality (level 3), so any other level there would
+mean the accounting is broken.
+For cell-level debugging in a lon/lat box, edit the settings at the top of
 `tools/diag_box.R` and source it.
 
 ## ISIMIP3b (group III)

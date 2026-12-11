@@ -53,7 +53,13 @@ CONTENT <- list(
   grid = "0.05 deg WGS84, lon 7200 x lat 3600",
   ocean_flag = "-1 (also treated as missing)",
   crops = 173L,
-  country_mask = "Countries_2018.nc (UNSD m49 codes; used as land + country mask)"
+  # no numbering scheme is claimed here: the cell values are CROPGRIDS' own
+  # country numbers and the mask file carries the mapping itself, so the file is
+  # the reference (the numbers are NOT UNSD m49 codes - grid 27 is Brazil, whose
+  # m49 code is 76, and m49 27 is Bermuda)
+  country_mask = paste0("Countries_2018.nc - land + country mask; its 'List of ",
+                        "countries' attribute maps each grid value to the ",
+                        "country name and its ISO2/ISO3 and m49 codes")
 )
 
 if (!dir.exists(DEST_DIR)) {

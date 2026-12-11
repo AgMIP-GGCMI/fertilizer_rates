@@ -2,9 +2,9 @@
 #
 # tools/diag_box.R -- dump raw values for a lon/lat box to find why a region is
 # NA. For each 0.5deg cell in the box it prints, for one crop / N: the stats
-# over its 10x10 native cells (rates from NPKGRIDS, harvested area from
-# CROPGRIDS), the aggregated rate, the gap-filled rate/level, and the
-# country code.
+# over its AGG_FACTOR x AGG_FACTOR native cells (rates from NPKGRIDS, the
+# WEIGHT_VAR area from CROPGRIDS), the aggregated rate, the gap-filled rate and
+# level, and the country code.
 #
 # Run (outside the sandbox): source this file after editing the box settings.
 #   source("tools/diag_box.R")
@@ -30,31 +30,31 @@ source(.np_cfg)
 rvar <- paste0(NUTRIENT, "rate")
 lonr <- sort(LON_RANGE); latr <- sort(LAT_RANGE)
 
-find_one <- function(dir, pat, label) {
-  f <- list.files(dir, pattern = pat, full.names = TRUE, recursive = TRUE)
-  if (!length(f)) stop("no ", label, " file matching ", pat, " in ", dir)
-  f[[1]]
-}
-npk_f <- find_one(NPKGRIDS_DIR, sprintf("NPKGRIDSv[0-9.]+_%s[.]nc$", CROP), "NPKGRIDS")
-cg_f  <- find_one(CROPGRIDS_DIR, sprintf("CROPGRIDSv[0-9.]+_%s[.]nc$", CROP), "CROPGRIDS")
+# native inputs of the version the raw directories' data.json names, so what is
+# dumped here is what the products were built from
+npk_f <- npk_file_for(npk_crop_files(NPKGRIDS_DIR, "NPKGRIDS", "NPKGRIDS"), CROP)
+cg_f  <- npk_file_for(npk_crop_files(CROPGRIDS_DIR, "CROPGRIDS", "CROPGRIDS"), CROP)
+if (is.null(npk_f) || is.null(cg_f))
+  stop("no ", if (is.null(npk_f)) "NPKGRIDS" else "CROPGRIDS",
+       " file for crop ", sQuote(CROP), " of the pinned version")
 
-read_grid <- function(file, var, orent = TRUE) {
-  n <- nc_open(file); on.exit(nc_close(n))
+read_grid <- function(file, var, label) {
+  n <- npk_open(file, label); on.exit(nc_close(n))
   lon <- ncvar_get(n, "lon"); lat <- ncvar_get(n, "lat")
-  v <- ncvar_get(n, var)
-  if (orent && nrow(v) == length(lat) && ncol(v) == length(lon)) v <- t(v)  # -> (lon,lat)
+  v <- orient_lonlat(ncvar_get(n, var), lon, lat, paste0(basename(file), " ", var))
   list(v = v, lon = as.numeric(lon), lat = as.numeric(lat))
 }
 
-rat  <- read_grid(npk_f, rvar)              # native rate (lon,lat)
-hv   <- read_grid(cg_f, "harvarea")         # native harvested area (lon,lat)
+rat  <- read_grid(npk_f, rvar, "native rate")            # (lon,lat)
+hv   <- read_grid(cg_f, WEIGHT_VAR, "native area")       # (lon,lat)
 agg_file <- file.path(AGG_DIR, sprintf("NPKGRIDS_0p5deg_%s.nc", CROP))
-agg  <- read_grid(agg_file, rvar, orent = FALSE)
-aggHv <- read_grid(agg_file, "harvarea", orent = FALSE)$v
+agg  <- read_grid(agg_file, rvar, "aggregated rate")
+aggHv <- read_grid(agg_file, WEIGHT_VAR, "aggregated area")$v
 gf_f <- file.path(GAP_DIR, sprintf("NPKGRIDS_0p5deg_gapfilled_%s.nc", CROP))
-gf   <- read_grid(gf_f, rvar, orent = FALSE)
-lvl  <- read_grid(gf_f, "gapfill_level", orent = FALSE)
-cm   <- readRDS(file.path(GAP_DIR, "country_mask_0p5deg.rds"))
+gf   <- read_grid(gf_f, rvar, "gap-filled rate")
+lvl  <- read_grid(gf_f, "gapfill_level", "gap-fill level")
+# the shared mask build, read-only (gap-fill owns that cache)
+cm   <- npk_country_mask(agg$lon, agg$lat, AGG_FACTOR, write_cache = FALSE)
 
 # native cells whose centre lies inside each 0.5deg cell centre (+/- 0.25)
 lon_in <- lapply(agg$lon, function(q) which(abs(rat$lon - q) < 0.25))
@@ -78,7 +78,7 @@ cat(summarize_axis(agg$lat, "agg$lat"), "\n")
 cat(summarize_axis(rat$lat, "native$lat"), "\n")
 cat(sprintf("latm indices=%s -> agg$lat=%s\n",
             paste(latm, collapse = ","), paste(agg$lat[latm], collapse = ",")))
-fmt <- function(x, d = 0) if (all(is.na(x))) "NA" else format(x, trim = TRUE, digits = 3)
+fmt <- function(x) if (all(is.na(x))) "NA" else format(x, trim = TRUE, digits = 3)
 for (ii in lonk) for (jj in latm) {
   nb <- lon_in[[ii]]; mb <- lat_in[[jj]]
   blk <- rat$v[nb, mb, drop = FALSE]; hvb <- hv$v[nb, mb, drop = FALSE]
