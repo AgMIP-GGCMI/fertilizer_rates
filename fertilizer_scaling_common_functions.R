@@ -12,7 +12,7 @@ source("fertilizer_scaling_plot_diagnostics_functions.R")
 
 # ============================================================================
 # Grid helpers shared by aggregate_to_halfdegree() (ISIMIP3b),
-# aggregate_weighted_to_halfdegree() (ISIMIP4) and read_timeseries_nc()
+# load_gapfilled_base_rate() (ISIMIP4) and read_timeseries_nc()
 # ============================================================================
 
 # Rearrange an [nx, ny] matrix into one column per factor x factor block.

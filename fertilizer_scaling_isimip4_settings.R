@@ -12,16 +12,14 @@
 source("fertilizer_scaling_common_settings.R")
 
 # input/output paths (override via .Renviron; see DEVELOPMENT.md)
-isimip4_npkgrids_path    <- Sys.getenv("FERT4_NPKGRIDS_PATH",    "./data/inputs/NPKGRIDS/data")
-isimip4_cropgrids_path   <- Sys.getenv("FERT4_CROPGRIDS_PATH",   "./data/inputs/CROPGRIDS/data")
+isimip4_gapfilled_path   <- Sys.getenv("FERT4_GAPFILLED_PATH",   "./data/inputs/npkgrids_gapfilled")
 isimip4_ts_roots <- list(
   "4a" = Sys.getenv("FERT4_ISIMIP4A_PATH", "./data/inputs/isimip4a_files"),
   "4b" = Sys.getenv("FERT4_ISIMIP4B_PATH", "./data/inputs/isimip4b_files")
 )
 isimip4_output_base_path <- Sys.getenv("FERT4_OUTPUT_BASE_PATH", "./data/outputs/isimip4")
 
-isimip4_npkgrids_file_pattern  <- "NPKGRIDSv1.08_%s.nc"
-isimip4_cropgrids_file_pattern <- "CROPGRIDSv1.08_%s.nc"
+isimip4_gapfilled_file_pattern <- "NPKGRIDS_0p5deg_gapfilled_%s.nc"
 
 
 # GGCMI crop -> ISIMIP4 time-series variable ("<cft>_fertl")

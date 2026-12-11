@@ -10,88 +10,42 @@
 # ============================================================================
 
 # ----------------------------------------------------------------------------
-# aggregate_weighted_to_halfdegree
+# load_gapfilled_base_rate
 # ----------------------------------------------------------------------------
-# Weighted mean of rate over each factor x factor block, weighted by weight
-# (CROPGRIDS harvested area, ha; NPKGRIDS rates are per ha harvested).
-# Negative or non-finite weights (ocean = -1) count as 0. A block with no
-# positive weight takes the unweighted mean of its valid (finite, >= 0)
-# rates instead, and is NA only when it has no valid rate; its weight stays
-# 0, so applied-N mass is unchanged. Errors if a cell has positive weight but no
-# valid (finite, >= 0) rate, if the input is wrongly shaped (not 2-D,
-# rate/weight dims differ, dims not a multiple of factor, lon/lat lengths
-# not matching the dims), or if lon is not already ascending.
+# The [lon, lat] base map for one crop, read from the crop's gap-filled
+# 0.5 degree product file (NPKGRIDS gap-fill pipeline output:
+# NPKGRIDS_0p5deg_gapfilled_<input_crop>.nc, variables Nrate and harvarea).
+# ncdf4 maps the file's missval to NA; a rate that is NA or <= 0 means
+# "no rate" and stays NA in data (the lambda path gives those cells the raw
+# time series, as it did for cells the aggregation left NA). Non-finite or
+# negative harvarea becomes 0. lon must be strictly ascending; a descending
+# lat is flipped to ascending (shared lat_to_ascending), with harvarea
+# flipped to match. Errors if the file is missing or if its
+# Nrate/harvarea/lon/lat dimensions disagree.
 #
-# Returns list(data, lon, lat, weight): data and weight are
-# [nx/factor, ny/factor]; weight is the block's total weight. lat is
-# returned ascending (data flipped to match).
+# Returns list(data, lon, lat, weight), the shape main_isimip4() uses:
+# data is the 0.5 degree rate [kg N/ha harvested], weight the file's
+# harvarea [ha] beside each cell.
 # ----------------------------------------------------------------------------
-aggregate_weighted_to_halfdegree <- function(rate, weight, lon, lat, factor = 10) {
-  # The block reshape would silently scramble or recycle wrongly shaped input.
-  if (length(dim(rate)) != 2 || !identical(dim(rate), dim(weight))) {
-    stop("aggregate_weighted_to_halfdegree: rate and weight must be 2-D [lon, lat] with the same dims")
+load_gapfilled_base_rate <- function(file) {
+  if (!file.exists(file)) stop("Input file does not exist: ", file)
+  nc <- nc_open(file)
+  on.exit(nc_close(nc), add = TRUE)
+  lon <- as.vector(ncvar_get(nc, "lon"))
+  lat <- as.vector(ncvar_get(nc, "lat"))
+  stop_unless_ascending(lon, "load_gapfilled_base_rate: lon")
+  rate <- ncvar_get(nc, "Nrate", collapse_degen = FALSE)
+  area <- ncvar_get(nc, "harvarea", collapse_degen = FALSE)
+  if (length(dim(rate)) != 2 || !identical(dim(rate), dim(area)) ||
+      !identical(dim(rate), c(length(lon), length(lat)))) {
+    stop("load_gapfilled_base_rate: Nrate/harvarea/lon/lat dims disagree in ", file)
   }
-  if (dim(rate)[1] %% factor != 0 || dim(rate)[2] %% factor != 0) {
-    stop("aggregate_weighted_to_halfdegree: dims are not multiples of factor")
-  }
-  if (length(lon) != dim(rate)[1] || length(lat) != dim(rate)[2]) {
-    stop("aggregate_weighted_to_halfdegree: lon/lat lengths don't match the rate dims")
-  }
-  w <- weight
-  w[!is.finite(w) | w < 0] <- 0
-  bad <- w > 0 & !(is.finite(rate) & rate >= 0)
-  if (any(bad)) {
-    stop("aggregate_weighted_to_halfdegree: ", sum(bad),
-         " cells have positive weight but no valid rate")
-  }
-  r <- rate
-  r[!is.finite(r) | r < 0] <- 0
-  nx <- dim(rate)[1] %/% factor
-  ny <- dim(rate)[2] %/% factor
-  num <- matrix(colSums(block_columns(r * w, factor)), nx, ny)
-  den <- matrix(colSums(block_columns(w, factor)), nx, ny)
-  out <- matrix(NA_real_, nx, ny)
-  has_area <- den > 0
-  out[has_area] <- num[has_area] / den[has_area]
-  # No harvested area in the block: unweighted mean of the valid rates.
-  valid <- is.finite(rate) & rate >= 0
-  n_valid <- matrix(colSums(block_columns(valid * 1, factor)), nx, ny)
-  sum_valid <- matrix(colSums(block_columns(r, factor)), nx, ny)
-  fallback <- !has_area & n_valid > 0
-  out[fallback] <- sum_valid[fallback] / n_valid[fallback]
-
-  lon_out <- stop_unless_ascending(block_centres(lon, factor),
-                                   "aggregate_weighted_to_halfdegree: lon")
-  lat_out <- block_centres(lat, factor)
-  out_asc <- lat_to_ascending(out, lat_out, "aggregate_weighted_to_halfdegree")
-  den_asc <- lat_to_ascending(den, lat_out, "aggregate_weighted_to_halfdegree")
-  list(data = out_asc$data, lon = lon_out, lat = out_asc$lat, weight = den_asc$data)
-}
-
-# ----------------------------------------------------------------------------
-# load_npkgrids_base_rate
-# ----------------------------------------------------------------------------
-# Read NPKGRIDS Nrate and CROPGRIDS harvarea for one crop and aggregate to
-# the coarse grid with aggregate_weighted_to_halfdegree(). Errors if either
-# input file is missing or if the NPKGRIDS and CROPGRIDS grids differ.
-# ----------------------------------------------------------------------------
-load_npkgrids_base_rate <- function(npk_file, cg_file, factor = 10) {
-  for (f in c(npk_file, cg_file)) {
-    if (!file.exists(f)) stop("Input file does not exist: ", f)
-  }
-  nc_n <- nc_open(npk_file)
-  on.exit(nc_close(nc_n), add = TRUE)
-  nc_c <- nc_open(cg_file)
-  on.exit(nc_close(nc_c), add = TRUE)
-  lon <- as.vector(ncvar_get(nc_n, "lon"))
-  lat <- as.vector(ncvar_get(nc_n, "lat"))
-  if (!isTRUE(all.equal(lon, as.vector(ncvar_get(nc_c, "lon")))) ||
-      !isTRUE(all.equal(lat, as.vector(ncvar_get(nc_c, "lat"))))) {
-    stop("load_npkgrids_base_rate: NPKGRIDS and CROPGRIDS grids differ")
-  }
-  rate <- ncvar_get(nc_n, "Nrate", collapse_degen = FALSE)
-  area <- ncvar_get(nc_c, "harvarea", collapse_degen = FALSE)
-  aggregate_weighted_to_halfdegree(rate, area, lon, lat, factor)
+  rate[!is.finite(rate) | rate <= 0] <- NA
+  area[!is.finite(area) | area < 0] <- 0
+  flipped <- any(diff(lat) < 0)
+  asc <- lat_to_ascending(rate, lat, "load_gapfilled_base_rate")
+  weight <- if (flipped) area[, rev(seq_len(ncol(area))), drop = FALSE] else area
+  list(data = asc$data, lon = lon, lat = asc$lat, weight = weight)
 }
 
 # ----------------------------------------------------------------------------
@@ -114,15 +68,24 @@ isimip4_output_slice <- function(scaled, years, out) {
 # ----------------------------------------------------------------------------
 # isimip4_output_file
 # ----------------------------------------------------------------------------
-# <round_dir>/<template dir>/<method>/<template name with
-# "n-fertilizer-5crops_<soc>_" -> "n-fertilizer_<crop>_<soc>_<method>_">
+# <round_dir>/<template dir>[/<method>]/<template name with
+# "n-fertilizer-5crops_<soc>_" -> "n-fertilizer_<crop>_<soc>_[<method>_]">.
+# The method appears only when isimip4_scaling_methods has more than one
+# entry: with several methods the <method> directory and name tag keep their
+# files apart (the relative-vs-lambda comparison reads them back by path);
+# with the single production method (lambda) it distinguishes nothing, so
+# neither the directory nor the name carries it.
 # ----------------------------------------------------------------------------
 isimip4_output_file <- function(round_dir, template, crop, method) {
   name <- basename(template)
   pattern <- "^n-fertilizer-5crops_([^_]+)_"
   if (!grepl(pattern, name)) stop("isimip4_output_file: unexpected template name: ", name)
-  out_name <- sub(pattern, paste0("n-fertilizer_", crop, "_\\1_", method, "_"), name)
-  file.path(round_dir, dirname(template), method, out_name)
+  multi <- length(isimip4_scaling_methods) > 1
+  out_name <- sub(pattern,
+                  paste0("n-fertilizer_", crop, "_\\1_", if (multi) paste0(method, "_") else ""),
+                  name)
+  if (multi) file.path(round_dir, dirname(template), method, out_name) else
+    file.path(round_dir, dirname(template), out_name)
 }
 
 # ----------------------------------------------------------------------------
@@ -163,14 +126,13 @@ write_isimip4_netcdf <- function(data, lon, lat, template_file, out_file, crop, 
 # ----------------------------------------------------------------------------
 # Every input file a run of main_isimip4 reads for the given crop (a
 # ggcmi_cropnames code) and runs (a subset of isimip4_runs): the crop's
-# NPKGRIDS and CROPGRIDS files, the anchor file every run reads, and each run's
-# time-series and template files. Paths are relative to the working directory
-# when the settings' paths are.
+# gap-filled 0.5 degree base-rate file, the anchor file every run reads, and
+# each run's time-series and template files. Paths are relative to the working
+# directory when the settings' paths are.
 # ----------------------------------------------------------------------------
 isimip4_input_files <- function(crop, runs) {
   npk_name <- ggcmi_crop_to_inputcrop[[crop]]
-  c(file.path(isimip4_npkgrids_path, sprintf(isimip4_npkgrids_file_pattern, npk_name)),
-    file.path(isimip4_cropgrids_path, sprintf(isimip4_cropgrids_file_pattern, npk_name)),
+  c(file.path(isimip4_gapfilled_path, sprintf(isimip4_gapfilled_file_pattern, npk_name)),
     file.path(isimip4_ts_roots[[isimip4_anchor$root]], isimip4_anchor$file),
     unlist(lapply(runs, function(run) {
       file.path(isimip4_ts_roots[[run$root]], c(vapply(run$inputs, function(x) x$file, ""),
@@ -181,13 +143,16 @@ isimip4_input_files <- function(crop, runs) {
 # ----------------------------------------------------------------------------
 # main_isimip4
 # ----------------------------------------------------------------------------
-# Process one crop for one run in isimip4_runs: build the NPKGRIDS base map,
+# Process one crop for one run in isimip4_runs: load the crop's gap-filled
+# base map,
 # read the run's time series, scale with each method in
 # isimip4_scaling_methods using one set of per-cell parameters (TS(base
 # year) and the delayed-anchor search series from isimip4_anchor), write
 # each output in the run's outputs list, and write diagnostics PDFs under
-# <output>/isimip<root>/diagnostics/<method>/ (<root> is the run's root, "4a"
-# or "4b"). When both methods run, also write the relative-vs-lambda
+# <output>/isimip<root>/diagnostics/ (<root> is the run's root, "4a" or "4b";
+# with more than one scaling method, each method's PDFs go into a <method>/
+# subdirectory and PDF and output names carry the method). When both methods
+# run, also write the relative-vs-lambda
 # comparison PDF, diagnostics/comparison_relative_lambda_<crop>_<run>.pdf.
 # Any missing input is an error, reported for all missing files at once before
 # anything is computed (see isimip4_input_files).
@@ -210,9 +175,8 @@ main_isimip4 <- function(crop, run_name) {
   funcgroup <- isimip4_crop_to_funcgroup[[crop]]
   npk_name <- ggcmi_crop_to_inputcrop[[crop]]
 
-  base <- load_npkgrids_base_rate(
-    file.path(isimip4_npkgrids_path, sprintf(isimip4_npkgrids_file_pattern, npk_name)),
-    file.path(isimip4_cropgrids_path, sprintf(isimip4_cropgrids_file_pattern, npk_name)))
+  base <- load_gapfilled_base_rate(
+    file.path(isimip4_gapfilled_path, sprintf(isimip4_gapfilled_file_pattern, npk_name)))
 
   anchor <- read_timeseries_files(
     file.path(isimip4_ts_roots[[isimip4_anchor$root]], isimip4_anchor$file),
@@ -235,6 +199,7 @@ main_isimip4 <- function(crop, run_name) {
 
   round_dir <- file.path(isimip4_output_base_path, paste0("isimip", run$root))
   diag_dir <- file.path(round_dir, "diagnostics")
+  multi_method <- length(isimip4_scaling_methods) > 1
   scaled_by_method <- list()
   for (method in isimip4_scaling_methods) {
     scaled <- scale_with_timeseries(base$data, ts$data, isimip4_base_year,
@@ -242,14 +207,15 @@ main_isimip4 <- function(crop, run_name) {
                                     base_timeseries = base_ts,
                                     anchor_timeseries = anchor$data)
     test_scaling(scaled, ts$data, base$data, start_year, isimip4_base_year, method = method)
-    method_diag_dir <- file.path(diag_dir, method)
+    method_diag_dir <- if (multi_method) file.path(diag_dir, method) else diag_dir
     dir.create(method_diag_dir, recursive = TRUE, showWarnings = FALSE)
     plot_diagnostics(base$data, scaled, ts$data, base$lon, base$lat,
                      start_year, end_year, crop, run_name, method_diag_dir,
                      method = method, base_timeseries_override = base_ts,
                      plot_file = file.path(method_diag_dir, sprintf(
-                       "n-fertilizer_%s_%s_%s_%d_%d_diagnostics.pdf",
-                       crop, run_name, method, start_year, end_year)),
+                       "n-fertilizer_%s_%s_%s%d_%d_diagnostics.pdf",
+                       crop, run_name, if (multi_method) paste0(method, "_") else "",
+                       start_year, end_year)),
                      ref_year = isimip4_base_year)
     for (out in run$outputs) {
       out_file <- isimip4_output_file(round_dir, out$template, crop, method)
@@ -263,8 +229,8 @@ main_isimip4 <- function(crop, run_name) {
         out_file,
         crop,
         c(list(source = paste0("NPKGRIDS v1.08 N application rates (Nguyen et al. 2024), ",
-                             "aggregated to 0.5 degrees weighted by CROPGRIDS v1.08 harvested area, ",
-                             "scaled by ISIMIP", run$root, " ", funcgroup, " time series"),
+                             "gap-filled to 0.5 degrees, scaled by ISIMIP", run$root,
+                             " ", funcgroup, " time series"),
              base_year = isimip4_base_year,
              scaling_method = method,
              isimip_run = run_name),

@@ -4,15 +4,11 @@
 
 setup_isimip4_fixture <- function(methods = c("relative", "lambda"), envir = parent.frame()) {
   tmp <- withr::local_tempdir(.local_envir = envir)
-  fine_lon <- seq(0.025, by = 0.05, length.out = 20)
-  fine_lat <- seq(0.025, by = 0.05, length.out = 10)
-  dir.create(file.path(tmp, "npk")); dir.create(file.path(tmp, "cg"))
-  make_grids_nc(file.path(tmp, "npk", "NPKGRIDSv1.08_maize.nc"), fine_lon, fine_lat,
-                # The base map varies between cells so test_scaling's base-year correlation is defined.
-                list(Nrate = matrix(rep(c(rep(120, 10), rep(100, 10)), 10), 20, 10)))
-  make_grids_nc(file.path(tmp, "cg", "CROPGRIDSv1.08_maize.nc"), fine_lon, fine_lat,
-                list(harvarea = matrix(1, 20, 10)))
+  dir.create(file.path(tmp, "gapfilled"))
   lon <- c(0.25, 0.75); lat <- 0.25
+  # The base map varies between cells so test_scaling's base-year correlation is defined.
+  make_grids_nc(file.path(tmp, "gapfilled", "NPKGRIDS_0p5deg_gapfilled_maize.nc"), lon, lat,
+                list(Nrate = matrix(c(120, 100), 2, 1), harvarea = matrix(1, 2, 1)))
   # cell 1: ordinary lambda cell (TS(2020) = 50); cell 2: delayed anchor
   # (TS(2020) = 0.5 < 1; first year >= 1 in histsoc is 2021 with 1.5).
   hist <- array(c(40, 0.2,  45, 0.3,  50, 0.5,  55, 1.5), dim = c(2, 1, 4))
@@ -41,8 +37,7 @@ setup_isimip4_fixture <- function(methods = c("relative", "lambda"), envir = par
       outputs = list(list(template = "fut/n-fertilizer-5crops_sspx_x_2022_2024.nc", years = 2022:2024, fixed_year = NA))))
   plot_calls <- new.env(); plot_calls$files <- character()
   local_mocked_globals(
-    isimip4_npkgrids_path = file.path(tmp, "npk"),
-    isimip4_cropgrids_path = file.path(tmp, "cg"),
+    isimip4_gapfilled_path = file.path(tmp, "gapfilled"),
     isimip4_ts_roots = list("4b" = root),
     isimip4_output_base_path = file.path(tmp, "out"),
     isimip4_anchor = list(root = "4b", file = "histsoc/n-fertilizer-5crops_histsoc_x_2018_2021.nc",
@@ -107,12 +102,14 @@ test_that("production settings run lambda only", {
 test_that("with lambda only, no relative outputs and no comparison PDF", {
   fx <- setup_isimip4_fixture(methods = "lambda")
   main_isimip4("mai", "t-histsoc")
-  expect_true(file.exists(file.path(fx$out, "isimip4b", "histsoc", "lambda",
-                                    "n-fertilizer_mai_histsoc_lambda_x_2018_2021.nc")))
-  expect_false(dir.exists(file.path(fx$out, "isimip4b", "histsoc", "relative")))
+  # The single production method adds no tag: plain output directory and name,
+  # and no <method>/ subdirectory anywhere.
+  expect_true(file.exists(file.path(fx$out, "isimip4b", "histsoc",
+                                    "n-fertilizer_mai_histsoc_x_2018_2021.nc")))
+  expect_false(any(dir.exists(file.path(fx$out, "isimip4b", "histsoc", c("relative", "lambda")))))
   expect_equal(fx$plot_calls$files, file.path(
-    fx$out, "isimip4b", "diagnostics", "lambda",
-    "n-fertilizer_mai_t-histsoc_lambda_2018_2021_diagnostics.pdf"))
+    fx$out, "isimip4b", "diagnostics",
+    "n-fertilizer_mai_t-histsoc_2018_2021_diagnostics.pdf"))
 })
 
 test_that("unknown crop or run is an error", {

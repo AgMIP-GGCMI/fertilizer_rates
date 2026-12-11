@@ -1,28 +1,37 @@
 # Real-data checks for the ISIMIP4 pipeline (see DEVELOPMENT.md for inputs).
-# The first test checks the maize base map and skips when NPKGRIDS/CROPGRIDS
-# aren't available. The second also skips when any ISIMIP4a/4b time-series or
+# The first test checks the maize base map and skips when the gap-filled
+# NPKGRIDS product isn't available. The second also skips when any ISIMIP4a/4b time-series or
 # template file is missing. It runs main_isimip4() for maize on all four runs and checks that the outputs
 # agree with each other (4a and 4b histsoc match; fixed-soc files are slices
 # of histsoc; splitting 4b into histsoc and a future changes nothing), that the
 # diagnostics PDFs exist, and that lambda doesn't jump by more than 50 kg N/ha
 # between 2021 and 2022.
 
-test_that("maize base map conserves NPKGRIDS applied N mass and has the ISIMIP grid", {
+test_that("maize gap-filled base map matches its product file and has the ISIMIP grid", {
   # The settings' input paths default to ./data/..., relative to the repo root.
   withr::local_dir(testthat::test_path("..", ".."))
-  npk_maize <- file.path(isimip4_npkgrids_path, sprintf(isimip4_npkgrids_file_pattern, "maize"))
-  cg_maize  <- file.path(isimip4_cropgrids_path, sprintf(isimip4_cropgrids_file_pattern, "maize"))
-  skip_if_not(file.exists(npk_maize) && file.exists(cg_maize), "NPKGRIDS/CROPGRIDS not available")
-  base <- load_npkgrids_base_rate(npk_maize, cg_maize)
+  gf_maize <- file.path(isimip4_gapfilled_path, sprintf(isimip4_gapfilled_file_pattern, "maize"))
+  skip_if_not(file.exists(gf_maize), "gap-filled NPKGRIDS product not available")
+  base <- load_gapfilled_base_rate(gf_maize)
   expect_equal(dim(base$data), c(720L, 360L))
   expect_equal(base$lon, seq(-179.75, 179.75, by = 0.5))
   expect_equal(base$lat, seq(-89.75, 89.75, by = 0.5))
 
-  nc <- ncdf4::nc_open(npk_maize); rate <- ncdf4::ncvar_get(nc, "Nrate"); ncdf4::nc_close(nc)
-  nc <- ncdf4::nc_open(cg_maize); area <- ncdf4::ncvar_get(nc, "harvarea"); ncdf4::nc_close(nc)
-  fine_mass <- sum((rate * area)[rate > 0 & area > 0])
-  coarse_mass <- sum(base$data * base$weight, na.rm = TRUE)
-  expect_equal(coarse_mass, fine_mass, tolerance = 1e-9)
+  nc <- ncdf4::nc_open(gf_maize)
+  rate <- ncdf4::ncvar_get(nc, "Nrate")
+  area <- ncdf4::ncvar_get(nc, "harvarea")
+  ncdf4::nc_close(nc)
+  # The loader reads the file through, applying only its NA/0 masks.
+  rate[!is.finite(rate) | rate <= 0] <- NA
+  area[!is.finite(area) | area < 0] <- 0
+  expect_identical(base$data, rate)
+  expect_equal(base$weight, area)
+  # Harvested-area-weighted mean rate in a plausible range for maize:
+  # catches unit or scale mistakes in the product file.
+  has <- is.finite(base$data) & base$weight > 0
+  mean_rate <- sum(base$data[has] * base$weight[has]) / sum(base$weight[has])
+  expect_gt(mean_rate, 0)
+  expect_lt(mean_rate, 300)
 })
 
 # The 50 kg N/ha limit was agreed in GitHub issues #7 and #8: larger jumps
@@ -59,8 +68,7 @@ test_that("maize outputs agree across the four ISIMIP4 runs", {
   crop <- "mai"
   npk_name <- ggcmi_crop_to_inputcrop[[crop]]
   funcgroup <- isimip4_crop_to_funcgroup[[crop]]
-  npk_file <- file.path(isimip4_npkgrids_path, sprintf(isimip4_npkgrids_file_pattern, npk_name))
-  cg_file <- file.path(isimip4_cropgrids_path, sprintf(isimip4_cropgrids_file_pattern, npk_name))
+  gf_file <- file.path(isimip4_gapfilled_path, sprintf(isimip4_gapfilled_file_pattern, npk_name))
   skip_if_not(all(file.exists(isimip4_input_files(crop, isimip4_runs))), "ISIMIP4 inputs not available")
 
   out_base <- withr::local_tempdir()
@@ -111,7 +119,7 @@ test_that("maize outputs agree across the four ISIMIP4 runs", {
   }
 
   # 3. Splitting 4b into histsoc and a future changes nothing.
-  base <- load_npkgrids_base_rate(npk_file, cg_file)
+  base <- load_gapfilled_base_rate(gf_file)
   anchor <- read_timeseries_files(
     file.path(isimip4_ts_roots[[isimip4_anchor$root]], isimip4_anchor$file),
     list(isimip4_anchor$years), funcgroup)

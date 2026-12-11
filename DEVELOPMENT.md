@@ -73,12 +73,11 @@ For ISIMIP3b, `main_isimip3b()` uses three directories defined in [fertilizer_sc
 | `FERT_BASE_PATH_TIMESERIES` | ISIMIP3b `n-fertilizer-5crops` time series (LUH2 crop functional types) | `/p/projects/isimip/isimip/ISIMIP3b/InputData/socioeconomic/n-fertilizer` |
 | `FERT_OUTPUT_BASE_PATH` | Output NetCDFs and diagnostic PDFs | `/p/projects/macmit/data/GGCMI/AgMIP.input/phase3/n-fertilizer/group_iii` |
 
-For ISIMIP4, `main_isimip4()` uses five directories defined in [fertilizer_scaling_isimip4_settings.R](fertilizer_scaling_isimip4_settings.R); when the variable is unset, a path under `./data/`, relative to the repo root, is used. Their PIK cluster values are not known yet. The gap-filled inputs planned to replace the current NPKGRIDS and ISIMIP4 files will come in through these variables (see [Known limitations](README.md#known-limitations)).
+For ISIMIP4, `main_isimip4()` uses four directories defined in [fertilizer_scaling_isimip4_settings.R](fertilizer_scaling_isimip4_settings.R); when the variable is unset, a path under `./data/`, relative to the repo root, is used. On the PIK cluster they are `FERT4_GAPFILLED_PATH=/p/projects/macmit/data/GGCMI/phase4/fertilizer/gapfill_0p5deg`, `FERT4_ISIMIP4A_PATH=/p/projects/isimip/isimip/ISIMIP4a/InputData/socioeconomic/n-fertilizer`, `FERT4_ISIMIP4B_PATH=/p/projects/isimip/isimip/ISIMIP4b/InputData/socioeconomic/n-fertilizer`, and `FERT4_OUTPUT_BASE_PATH=/p/projects/macmit/data/GGCMI/AgMIP.input/phase4` (see [ISIMIP4 production sweep](README.md#isimip4-production-sweep-pik-cluster)).
 
 | Environment variable | Contents | Default |
 | --- | --- | --- |
-| `FERT4_NPKGRIDS_PATH` | NPKGRIDS v1.08 N application rates at 0.05°, one file per input crop | `./data/inputs/NPKGRIDS/data` |
-| `FERT4_CROPGRIDS_PATH` | CROPGRIDS v1.08 harvested area at 0.05°, one file per input crop | `./data/inputs/CROPGRIDS/data` |
+| `FERT4_GAPFILLED_PATH` | Gap-filled 0.5° N application rates (this repo's NPKGRIDS pipeline output), one file per input crop | `./data/inputs/npkgrids_gapfilled` |
 | `FERT4_ISIMIP4A_PATH` | ISIMIP4a `n-fertilizer-5crops` 30arcmin time series, one directory per socioeconomic scenario | `./data/inputs/isimip4a_files` |
 | `FERT4_ISIMIP4B_PATH` | ISIMIP4b `n-fertilizer-5crops` 30arcmin time series, one directory per socioeconomic scenario (its histsoc file is read by every run) | `./data/inputs/isimip4b_files` |
 | `FERT4_OUTPUT_BASE_PATH` | Output NetCDFs and diagnostic PDFs | `./data/outputs/isimip4` |
@@ -91,8 +90,7 @@ Anywhere other than the PIK cluster (including this devcontainer), copy (or syml
 FERT_BASE_PATH_5MIN=./data/inputs/Napprate_gadm_subnational
 FERT_BASE_PATH_TIMESERIES=./data/inputs/isimip_files
 FERT_OUTPUT_BASE_PATH=./data/outputs
-FERT4_NPKGRIDS_PATH=./data/inputs/NPKGRIDS/data
-FERT4_CROPGRIDS_PATH=./data/inputs/CROPGRIDS/data
+FERT4_GAPFILLED_PATH=./data/inputs/npkgrids_gapfilled
 FERT4_ISIMIP4A_PATH=./data/inputs/isimip4a_files
 FERT4_ISIMIP4B_PATH=./data/inputs/isimip4b_files
 FERT4_OUTPUT_BASE_PATH=./data/outputs/isimip4
@@ -106,7 +104,7 @@ How `.Renviron` is picked up:
 
 - R reads it only when started with the repo root as the working directory. The relative paths above resolve against that directory too. (`fertilizer_scaling_isimip3b.R` and `fertilizer_scaling_isimip4.R` have to be run from the repo root anyway, because they `source()` their siblings by relative path; the ISIMIP4 defaults are relative to it too.)
 - Its values take precedence over same-named variables exported in your shell: `FERT_OUTPUT_BASE_PATH=/tmp/x Rscript …` has no effect while `.Renviron` sets that variable.
-- `Rscript --vanilla` skips it. The SLURM job script `submit_fertilizer_scaling_isimip3b.jcf` runs that way (from a hard-coded checkout directory, through `slurm_run_task.sh`, which it sources), so cluster jobs ignore `.Renviron` and use the default paths — unless a `FERT_*` variable is exported in the shell you run `sbatch` from, which SLURM passes through by default. The ISIMIP4 job, `submit_fertilizer_scaling_isimip4.jcf`, runs the same way but has no usable defaults on the cluster: it exits with status 5 unless all five `FERT4_*` variables are exported (see [ISIMIP4 production sweep](README.md#isimip4-production-sweep-pik-cluster)).
+- `Rscript --vanilla` skips it. The SLURM job script `submit_fertilizer_scaling_isimip3b.jcf` runs that way (from a hard-coded checkout directory, through `slurm_run_task.sh`, which it sources), so cluster jobs ignore `.Renviron` and use the default paths — unless a `FERT_*` variable is exported in the shell you run `sbatch` from, which SLURM passes through by default. The ISIMIP4 job, `submit_fertilizer_scaling_isimip4.jcf`, runs the same way but has no usable defaults on the cluster: it exits with status 5 unless all four `FERT4_*` variables are exported (see [ISIMIP4 production sweep](README.md#isimip4-production-sweep-pik-cluster)).
 
 Expected layout under `data/`:
 
@@ -120,10 +118,8 @@ data/
 │   │   │   └── n-fertilizer-5crops_histsoc_annual_1850_2014.nc
 │   │   └── <ssp>soc-adapt/                                   # e.g. ssp126soc-adapt/
 │   │       └── n-fertilizer-5crops_<iam>_<gcm>_<ssp>_annual_2015_2100.nc
-│   ├── NPKGRIDS/data/
-│   │   └── NPKGRIDSv1.08_<input>.nc                          # e.g. NPKGRIDSv1.08_maize.nc
-│   ├── CROPGRIDS/data/
-│   │   └── CROPGRIDSv1.08_<input>.nc                         # e.g. CROPGRIDSv1.08_maize.nc
+│   ├── npkgrids_gapfilled/
+│   │   └── NPKGRIDS_0p5deg_gapfilled_<input>.nc              # e.g. NPKGRIDS_0p5deg_gapfilled_maize.nc
 │   ├── isimip4a_files/
 │   │   ├── histsoc/
 │   │   │   ├── n-fertilizer-5crops_histsoc_30arcmin_annual_1850_1900.nc
@@ -157,7 +153,7 @@ data/
 
 In ISIMIP3b, most missing inputs are not errors. If the 5-arcmin file or the scenario's own time-series file is missing, `main_isimip3b()` prints `Input file does not exist: <path>` or `Time series file does not exist: <path>`, returns without writing anything, and the process still exits with status 0. The log's final `Completed processing for <crop>` line appears even then, so if a run produces no output, look for the `does not exist` line. (A future-scenario run whose histsoc time-series file is missing, or lacks the crop's variable, does stop with an error: `Time series file does not exist: <path>` or `Variable <funcgroup> not found in time series file: <path>`.)
 
-In ISIMIP4, every missing input is an error. `main_isimip4()` checks every file the run reads (NPKGRIDS, CROPGRIDS, the ISIMIP4b histsoc anchor file, the run's time series, and its templates) before computing anything, and stops with one error, `main_isimip4: N input file(s) missing:` followed by the list of paths, and the process exits with status 1. An unknown crop or run is an error too.
+In ISIMIP4, every missing input is an error. `main_isimip4()` checks every file the run reads (the crop's gap-filled base-rate file, the ISIMIP4b histsoc anchor file, the run's time series, and its templates) before computing anything, and stops with one error, `main_isimip4: N input file(s) missing:` followed by the list of paths, and the process exits with status 1. An unknown crop or run is an error too.
 
 ## Testing
 
@@ -181,7 +177,7 @@ The ISIMIP3b PNG regression tests run `main_isimip3b()` on real inputs, found th
 - `data/inputs/isimip_files/histsoc/n-fertilizer-5crops_histsoc_annual_1850_2014.nc`
 - `data/inputs/isimip_files/ssp126soc-adapt/n-fertilizer-5crops_image_gfdl-esm4_ssp126_annual_2015_2100.nc`
 
-`tests/testthat-slow/test-isimip4_real_data.R` and `tests/testthat-slow/test-isimip4_png_regression.R` read the real NPKGRIDS and CROPGRIDS files (default `./data/inputs/NPKGRIDS/data` and `./data/inputs/CROPGRIDS/data`, overridable with `FERT4_NPKGRIDS_PATH` and `FERT4_CROPGRIDS_PATH`). The real-data end-to-end test reads the ISIMIP4a and ISIMIP4b time-series files of all four runs, and the PNG regression tests those of their two 4b runs (default `./data/inputs/isimip4a_files` and `./data/inputs/isimip4b_files`, overridable with `FERT4_ISIMIP4A_PATH` and `FERT4_ISIMIP4B_PATH`). [Input data and paths](#input-data-and-paths) shows where each file sits. The real-data test file takes a minute or two on its own:
+`tests/testthat-slow/test-isimip4_real_data.R` and `tests/testthat-slow/test-isimip4_png_regression.R` read the gap-filled product files (default `./data/inputs/npkgrids_gapfilled`, overridable with `FERT4_GAPFILLED_PATH`). The real-data end-to-end test reads the ISIMIP4a and ISIMIP4b time-series files of all four runs, and the PNG regression tests those of their two 4b runs (default `./data/inputs/isimip4a_files` and `./data/inputs/isimip4b_files`, overridable with `FERT4_ISIMIP4A_PATH` and `FERT4_ISIMIP4B_PATH`). [Input data and paths](#input-data-and-paths) shows where each file sits. The real-data test file takes a minute or two on its own:
 
 ```bash
 Rscript -e 'testthat::test_dir("tests/testthat-slow", filter = "isimip4_real_data")'

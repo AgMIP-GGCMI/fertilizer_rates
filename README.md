@@ -67,7 +67,7 @@ Of the packages above, the NPKGRIDS pipeline loads `ncdf4`, `fields`, `maps`, an
 
 ### Input and output locations
 
-By default the ISIMIP3b script reads its inputs from, and writes its outputs to, fixed paths on the PIK cluster (the `FERT_*` variables). The ISIMIP4 script's defaults are paths under `./data/`, relative to the repo root (the `FERT4_*` variables: `FERT4_NPKGRIDS_PATH`, `FERT4_CROPGRIDS_PATH`, `FERT4_ISIMIP4A_PATH`, `FERT4_ISIMIP4B_PATH`, and `FERT4_OUTPUT_BASE_PATH`); its PIK locations are not known yet. To point either script at other copies, set the variables in a `.Renviron` file — see [Input data and paths](DEVELOPMENT.md#input-data-and-paths), which also gives the expected layout under `data/`. The SLURM jobs skip `.Renviron`; see each round's production sweep. The NPKGRIDS pipeline has its own locations, in `npkgrids_pipeline_settings.R`, each overridable through the matching `NPKGRIDS_*_DIR` variable (see [Configuration](#configuration)).
+By default the ISIMIP3b script reads its inputs from, and writes its outputs to, fixed paths on the PIK cluster (the `FERT_*` variables). The ISIMIP4 script's defaults are paths under `./data/`, relative to the repo root (the `FERT4_*` variables: `FERT4_GAPFILLED_PATH`, `FERT4_ISIMIP4A_PATH`, `FERT4_ISIMIP4B_PATH`, and `FERT4_OUTPUT_BASE_PATH`); the [ISIMIP4 production sweep](#isimip4-production-sweep-pik-cluster) lists the PIK values. To point either script at other copies, set the variables in a `.Renviron` file — see [Input data and paths](DEVELOPMENT.md#input-data-and-paths), which also gives the expected layout under `data/`. The SLURM jobs skip `.Renviron`; see each round's production sweep. The NPKGRIDS pipeline has its own locations, in `npkgrids_pipeline_settings.R`, each overridable through the matching `NPKGRIDS_*_DIR` variable (see [Configuration](#configuration)).
 
 ## NPKGRIDS gap-filled 0.5° N fertilizer product (GGCMI phase 4)
 
@@ -153,11 +153,10 @@ generate, the rewrite reports that instead of dropping it silently.
 group of native 0.05° cells), the harvested-area-weighted mean rate
 (`rate_out = Σ rate·area / Σ area`, NA where the cell has no growing area —
 mass-conserving) plus the weight itself summed over the cell, written under the
-name set by `WEIGHT_VAR` (`harvarea` by default).
-`load_npkgrids_base_rate()` in the ISIMIP4 script applies the same weighted
-mean where there is harvested area, but falls back to the unweighted mean of
-the cell's valid sub-cell rates where there is none; here such a cell stays NA
-at this stage and gets a national or global value from the gap-fill instead.
+name set by `WEIGHT_VAR` (`harvarea` by default). A cell without harvested
+area stays NA at this stage and gets a national or global value from the
+gap-fill instead. The ISIMIP4 script reads these 0.5° files directly as its
+base map (see [ISIMIP4 (groups I and II)](#isimip4-groups-i-and-ii)).
 
 ### Step 1: Omitting low-quality data
 
@@ -379,11 +378,11 @@ The job body (module load, task checks, `RENV_CONFIG_AUTOLOADER_ENABLED=FALSE`, 
 
 `fertilizer_scaling_isimip4.R`, configured by [fertilizer_scaling_isimip4_settings.R](fertilizer_scaling_isimip4_settings.R).
 
-The spatial baseline is the NPKGRIDS v1.08 N application rate (`Nrate`, per hectare harvested) for 2020 at 0.05°, aggregated to 0.5° as the mean of each cell's 10 × 10 sub-cells weighted by their CROPGRIDS v1.08 harvested area (`harvarea`), which conserves the applied N mass. A 0.5° cell with no harvested area takes the unweighted mean of its valid sub-cell rates instead, and a cell with no valid sub-cell rate is NA. The inputs are `NPKGRIDSv1.08_<input>.nc` and `CROPGRIDSv1.08_<input>.nc`, where `<input>` is the crop's name in `ggcmi_crop_to_inputcrop` in `fertilizer_scaling_common_settings.R` (e.g. `maize` for `mai`).
+The spatial baseline is the gap-filled 0.5° N application-rate product described under [NPKGRIDS gap-filled 0.5° N fertilizer product](#npkgrids-gap-filled-05-n-fertilizer-product-ggcmi-phase-4): the crop's `NPKGRIDS_0p5deg_gapfilled_<input>.nc`, read at 0.5° with no further aggregation. Its `Nrate` (kg N/ha on harvested area, with a filled rate on land cells that had no data-backed one) is the base map; the file's `harvarea` is carried alongside. A cell whose `Nrate` is missing (the file's fill value) or non-positive has no base rate: lambda gives it the raw time series, relative leaves it NA. `<input>` is the crop's name in `ggcmi_crop_to_inputcrop` in `fertilizer_scaling_common_settings.R` (e.g. `maize` for `mai`).
 
 The time series is the ISIMIP4 5-crop-type series (`n-fertilizer-5crops_*_30arcmin_*.nc`, variable `<type>_fertl`, e.g. `c4ann_fertl` for `mai`) from the ISIMIP4a or ISIMIP4b input tree, depending on the run. The scaling is as described under [Scaling](#scaling), with base year 2020 and one set of per-cell parameters, from the ISIMIP4b histsoc file, for all runs.
 
-Which scaling methods run is set by `isimip4_scaling_methods` in [fertilizer_scaling_isimip4_settings.R](fertilizer_scaling_isimip4_settings.R). It is set to `"lambda"` only (the production configuration); set it to `c("relative", "lambda")` to also get `relative/` outputs and the relative-vs-lambda comparison PDF.
+Which scaling methods run is set by `isimip4_scaling_methods` in [fertilizer_scaling_isimip4_settings.R](fertilizer_scaling_isimip4_settings.R). It is set to `"lambda"` only (the production configuration); with a single method, neither the output paths nor the diagnostics PDF names carry the method. Set it to `c("relative", "lambda")` to also get the relative outputs and the relative-vs-lambda comparison PDF; with several methods, each method's files then gain a `<method>` subdirectory and name tag to keep them apart.
 
 ### Running one ISIMIP4 job
 
@@ -405,20 +404,20 @@ Rscript fertilizer_scaling_isimip4.R mai 4b-histsoc
 | `4b-ssp1vlsoc-noadapt` | ISIMIP4b `ssp1vlsoc-noadapt` (2022–2100) | 1: `ssp1vlsoc-noadapt` 2022–2100 |
 | `4b-ssp3hsoc-noadapt` | ISIMIP4b `ssp3hsoc-noadapt` (2022–2100) | 1: `ssp3hsoc-noadapt` 2022–2100 |
 
-Every run also reads the crop's NPKGRIDS and CROPGRIDS files and the ISIMIP4b histsoc file (for timeseries[2020] and the anchor series). Each output mirrors one ISIMIP input file, its template: same directory, years, and time axis. A `<year>soc` output (fixed socioeconomic conditions) repeats the run's scaled slice for that year (1901, 2021, or 1850) over every year of its template, which is read for its time axis only. The exact file names are in `isimip4_runs`.
+Every run also reads the crop's gap-filled base-rate file and the ISIMIP4b histsoc file (for timeseries[2020] and the anchor series). Each output mirrors one ISIMIP input file, its template: same directory, years, and time axis. A `<year>soc` output (fixed socioeconomic conditions) repeats the run's scaled slice for that year (1901, 2021, or 1850) over every year of its template, which is read for its time axis only. The exact file names are in `isimip4_runs`.
 
 Unlike the ISIMIP3b script, which exits with status 0 after most bad arguments or missing inputs, the ISIMIP4 script stops with an error (exit status 1) on any bad argument or missing input, before anything is written.
 
 ### ISIMIP4 outputs
 
-Outputs go under `<output>`, the value of `FERT4_OUTPUT_BASE_PATH` (by default `./data/outputs/isimip4`), in an `isimip4a/` or `isimip4b/` tree (from the run's input tree) that mirrors the ISIMIP input directories. Each enabled method writes:
+Outputs go under `<output>`, the value of `FERT4_OUTPUT_BASE_PATH` (by default `./data/outputs/isimip4`), in an `isimip4a/` or `isimip4b/` tree (from the run's input tree) that mirrors the ISIMIP input directories. Each enabled method writes (paths as in the single-method production configuration):
 
 ```
-<output>/isimip4<a|b>/<soc dir>/<method>/n-fertilizer_<crop>_<soc>_<method>_30arcmin_annual_<first year>_<last year>.nc
-<output>/isimip4<a|b>/diagnostics/<method>/n-fertilizer_<crop>_<run>_<method>_<first year>_<last year>_diagnostics.pdf
+<output>/isimip4<a|b>/<soc dir>/n-fertilizer_<crop>_<soc>_30arcmin_annual_<first year>_<last year>.nc
+<output>/isimip4<a|b>/diagnostics/n-fertilizer_<crop>_<run>_<first year>_<last year>_diagnostics.pdf
 ```
 
-The NetCDF's directory, `<soc>`, and years come from its template; for example, `mai 4b-histsoc` writes `<output>/isimip4b/histsoc/lambda/n-fertilizer_mai_histsoc_lambda_30arcmin_annual_1850_2021.nc`, and `mai 4b-ssp1vlsoc-noadapt` writes `<output>/isimip4b/ssp1vlsoc-noadapt/lambda/n-fertilizer_mai_ssp1vl_lambda_30arcmin_annual_2022_2100.nc`. There is one diagnostics PDF per run and method, covering the run's series years (e.g. `n-fertilizer_mai_4a-histsoc_lambda_1850_2025_diagnostics.pdf`).
+The NetCDF's directory, `<soc>`, and years come from its template; for example, `mai 4b-histsoc` writes `<output>/isimip4b/histsoc/n-fertilizer_mai_histsoc_30arcmin_annual_1850_2021.nc`, and `mai 4b-ssp1vlsoc-noadapt` writes `<output>/isimip4b/ssp1vlsoc-noadapt/n-fertilizer_mai_ssp1vl_30arcmin_annual_2022_2100.nc`. There is one diagnostics PDF per run, covering the run's series years (e.g. `n-fertilizer_mai_4a-histsoc_1850_2025_diagnostics.pdf`). With `isimip4_scaling_methods` set to several methods, each method's NetCDFs and PDFs instead move into a `<method>/` subdirectory and gain `_<method>` in their names.
 
 Each NetCDF has one data variable, `fertl_<crop>` (kg ha⁻¹ yr⁻¹), on the 0.5° grid with latitude ascending (the ISIMIP input files run north to south), and the template's time axis (values, units, and calendar). Global attributes record the run (`isimip_run`), the method (`scaling_method`), the base year (`base_year`) and, for a `<year>soc` file, the repeated year (`fixed_soc_year`, a number; absent from series files).
 
@@ -430,31 +429,27 @@ When both methods are enabled, a comparison PDF of the run's series files is als
 
 ### ISIMIP4 production sweep (PIK cluster)
 
-`submit_fertilizer_scaling_isimip4.jcf` is a SLURM array job that runs all 60 combinations (15 crops × 4 runs). Its run list must match the names in `isimip4_runs`. It can't be submitted as it stands: its `SCRIPT_DIR` is a placeholder, and the cluster paths for the `FERT4_*` variables are not known yet (see [Known limitations](#known-limitations)). Once they are, set `SCRIPT_DIR` in the `.jcf` and submit from a directory that has a `logs/` subdirectory, with all five `FERT4_*` variables exported:
+`submit_fertilizer_scaling_isimip4.jcf` is a SLURM array job that runs all 60 combinations (15 crops × 4 runs). Its run list must match the names in `isimip4_runs`. It can't be submitted as it stands: its `SCRIPT_DIR` is a placeholder (see [Known limitations](#known-limitations)). Set `SCRIPT_DIR` in the `.jcf` and submit from a directory that has a `logs/` subdirectory, with the four `FERT4_*` variables exported:
 
 ```bash
 mkdir -p logs
-export FERT4_NPKGRIDS_PATH=/TODO/NPKGRIDS/data
-export FERT4_CROPGRIDS_PATH=/TODO/CROPGRIDS/data
-export FERT4_ISIMIP4A_PATH=/TODO/isimip4a
-export FERT4_ISIMIP4B_PATH=/TODO/isimip4b
-export FERT4_OUTPUT_BASE_PATH=/TODO/output
+export FERT4_GAPFILLED_PATH=/p/projects/macmit/data/GGCMI/phase4/fertilizer/gapfill_0p5deg
+export FERT4_ISIMIP4A_PATH=/p/projects/isimip/isimip/ISIMIP4a/InputData/socioeconomic/n-fertilizer
+export FERT4_ISIMIP4B_PATH=/p/projects/isimip/isimip/ISIMIP4b/InputData/socioeconomic/n-fertilizer
+export FERT4_OUTPUT_BASE_PATH=/p/projects/macmit/data/GGCMI/AgMIP.input/phase4
 sbatch submit_fertilizer_scaling_isimip4.jcf
 ```
 
-The `/TODO/...` values are placeholders for the cluster paths. The job runs `Rscript --vanilla`, which skips `.Renviron`, so these exports are the only way to set the paths, and it exits with status 5 if any of the five is unset or empty. It runs from `SCRIPT_DIR`, so give absolute paths. Its logs go to `logs/fert4_<job id>_<task id>.out` and `.err` in the submit directory, which SLURM won't create. Like the ISIMIP3b job, it sources its job body from `slurm_run_task.sh`, which must sit in `SCRIPT_DIR` with `fertilizer_scaling_isimip4.R`, or the job exits with status 4. It charges the `macmit` account, which is still to be confirmed.
+These are the PIK cluster paths. The job runs `Rscript --vanilla`, which skips `.Renviron`, so these exports are the only way to set the paths, and it exits with status 5 if any of the four is unset or empty. It runs from `SCRIPT_DIR`, so give absolute paths. Its logs go to `logs/fert4_<job id>_<task id>.out` and `.err` in the submit directory, which SLURM won't create. Like the ISIMIP3b job, it sources its job body from `slurm_run_task.sh`, which must sit in `SCRIPT_DIR` with `fertilizer_scaling_isimip4.R`, or the job exits with status 4. It charges the `macmit` account, which is still to be confirmed.
 
 ### Known limitations
 
-The gap-filled baseline ISIMIP4 waits for is half ready. The NPKGRIDS half exists now: [the pipeline above](#npkgrids-gap-filled-05-n-fertilizer-product-ggcmi-phase-4) writes per-crop 0.5° N fields that carry a rate on all land, with the fill reason per cell in `gapfill_level`. ISIMIP's 5-crop-type series are still unfilled, so the scaled output stays NA wherever that series is NA. Until the filled NPKGRIDS fields replace the raw ones:
+The gap-filled baseline ISIMIP4 waits for is half ready. The NPKGRIDS half is in: the scaling script reads the [pipeline's](#npkgrids-gap-filled-05-n-fertilizer-product-ggcmi-phase-4) per-crop 0.5° N fields (`NPKGRIDS_0p5deg_gapfilled_<input>.nc`) as its base map, with the fill reason per cell in the product's `gapfill_level`. ISIMIP's 5-crop-type series are still unfilled, so the scaled output stays NA wherever that series is NA. Remaining limitations:
 
-- A 0.5° cell with no harvested area takes the unweighted mean of its sub-cells' rates; where that mean is 0, lambda gives it ISIMIP's raw series and relative leaves it NA.
 - Output is NA wherever ISIMIP's crop-type series is NA, which is most land without that crop type in LUH3. For maize in 2020 that is 30,853 of the 67,531 0.5° cells with NPKGRIDS land, 2,680 of them with maize in CROPGRIDS.
 - A few coastal cells with an ISIMIP value but no NPKGRIDS land stay NA (maize: 90).
 
-Switching the scaling script over to the filled fields is more than a path change: `load_npkgrids_base_rate()` reads each crop's two raw 0.05° files (`NPKGRIDSv1.08_%s.nc` and `CROPGRIDSv1.08_%s.nc`), requires them on one grid, and aggregates with `factor = 10`, while the gap-filled product is already 0.5° and carries its `harvarea` beside `Nrate`. It needs a loader branch for pre-aggregated input (`factor = 1`, both variables from `NPKGRIDS_0p5deg_gapfilled_<crop>.nc`).
-
-The PIK settings for the production sweep are placeholders until they are known: `SCRIPT_DIR` in `submit_fertilizer_scaling_isimip4.jcf` (`/TODO/path/to/fertilizer_rates`), the cluster paths for the five `FERT4_*` variables, and the account (`macmit`, unconfirmed).
+The PIK settings for the production sweep are still placeholders: `SCRIPT_DIR` in `submit_fertilizer_scaling_isimip4.jcf` (`/TODO/path/to/fertilizer_rates`) and the account (`macmit`, unconfirmed). The four `FERT4_*` cluster paths are known and listed in [ISIMIP4 production sweep](#isimip4-production-sweep-pik-cluster).
 
 ## Development
 

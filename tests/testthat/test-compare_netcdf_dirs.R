@@ -146,7 +146,20 @@ test_that("files whose dimension has no coordinate variable compare as OK", {
   }
   write_no_dimvar_nc(file.path(d$ref, "a.nc"))
   write_no_dimvar_nc(file.path(d$new, "a.nc"))
-  # ncdf4 prints a warning (without failing) when asked for a dimension without a dimvar.
-  expect_silent(res <- compare_netcdf_dirs(d$ref, d$new))
+  # Where R's warnPartialMatchDollar is on (the PIK module environment sources
+  # R_PROFILE=/p/projects/rd3mod/R/.Rprofile_1.27, which enables it; R's default
+  # is off), every ncdf4 call with a variable NAME warns once from inside
+  # ncdf4:::nc_is_a_fqgn(): it reads ncid$group while files opened by nc_open()
+  # expose $groups. The lookup still returns -1, so comparisons are correct and
+  # no failure is masked - only the silence expectation is environment-bound.
+  # Tolerate exactly that partial-match warning here, and no other.
+  res <- NULL
+  expect_no_error(res <- withCallingHandlers(
+    compare_netcdf_dirs(d$ref, d$new),
+    warning = function(w) {
+      if (!grepl("partial match of 'group' to 'groups'", conditionMessage(w), fixed = TRUE))
+        stop(w)
+      invokeRestart("muffleWarning")
+    }))
   expect_equal(res$status, "OK")
 })
