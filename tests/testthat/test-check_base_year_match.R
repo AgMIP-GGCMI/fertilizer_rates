@@ -1,4 +1,4 @@
-# Tests for check_base_year_match() in fertilizer_scaling_functions.R.
+# Tests for check_base_year_match() in fertilizer_scaling_common_functions.R.
 
 test_that("returns a list with n_valid and correlation", {
   base_rate   <- matrix(c(10, 20, 30, 40), nrow = 2)

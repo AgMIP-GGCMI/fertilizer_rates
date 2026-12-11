@@ -1,6 +1,6 @@
 # tests/testthat/test-read_timeseries_files.R
 #
-# Tests for read_timeseries_files() in fertilizer_scaling_functions.R.
+# Tests for read_timeseries_files() in fertilizer_scaling_common_functions.R.
 
 lon <- c(0.25, 0.75); lat_desc <- c(0.75, 0.25)
 

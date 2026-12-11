@@ -1,4 +1,4 @@
-# Tests for scale_with_timeseries() in fertilizer_scaling_functions.R.
+# Tests for scale_with_timeseries() in fertilizer_scaling_common_functions.R.
 #
 # These tests lock down the end-to-end behavior of scale_with_timeseries()
 # across the modularization refactor, and now also verify the wiring to

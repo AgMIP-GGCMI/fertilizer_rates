@@ -1,4 +1,4 @@
-# Tests for prepare_scaling_inputs() in fertilizer_scaling_functions.R.
+# Tests for prepare_scaling_inputs() in fertilizer_scaling_common_functions.R.
 
 make_inputs_fixture <- function() {
   base_rate <- matrix(c(10, 20, 30, 40), nrow = 2, ncol = 2)

@@ -1,6 +1,6 @@
 # tests/testthat/test-compare_relative_lambda_files.R
 #
-# Tests for compare_relative_lambda_files() in fertilizer_scaling_functions.R,
+# Tests for compare_relative_lambda_files() in fertilizer_scaling_common_functions.R,
 # with the plotter mocked to capture its arguments.
 
 lat_desc <- c(0.75, 0.25)

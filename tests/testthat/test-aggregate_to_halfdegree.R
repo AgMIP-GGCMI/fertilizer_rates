@@ -1,4 +1,4 @@
-# Tests for aggregate_to_halfdegree() in fertilizer_scaling_functions.R.
+# Tests for aggregate_to_halfdegree() in fertilizer_scaling_isimip3b_functions.R.
 #
 # The function only accepts 4320 x 2160 (5 arcmin) input and writes into a
 # hardcoded 720 x 360 (0.5 degree) output grid, so each test builds a full-size

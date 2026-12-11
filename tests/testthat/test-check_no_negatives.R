@@ -1,4 +1,4 @@
-# Tests for check_no_negatives() in fertilizer_scaling_functions.R.
+# Tests for check_no_negatives() in fertilizer_scaling_common_functions.R.
 
 test_that("TRUE when all values are non-negative", {
   x <- array(c(0, 1, 2, 3), dim = c(2, 2, 1))

@@ -1,4 +1,6 @@
-# Compute test coverage of fertilizer_scaling_functions.R using covr.
+# Compute test coverage of fertilizer_scaling_common_functions.R,
+# fertilizer_scaling_isimip3b_functions.R and
+# fertilizer_scaling_isimip4_functions.R using covr.
 #
 # Usage: Rscript tests/coverage.R [threshold]
 #
@@ -7,13 +9,14 @@
 # value. Intended for CI use.
 #
 # Run from the repo root. setup.R files are intentionally NOT passed as
-# test files: covr instruments fertilizer_scaling_functions.R and sources
-# it into the coverage environment, and setup.R's source() of the same
-# file would overwrite those instrumented bindings with the plain ones,
-# yielding 0% coverage.
+# test files: covr instruments the three functions files and sources them
+# into the coverage environment, and setup.R's source() of the same files
+# would overwrite those instrumented bindings with the plain ones,
+# yielding 0% coverage. The settings files setup.R would load are sourced
+# via slow_bootstrap below instead, since they define globals the tests need.
 #
 # Both fast (tests/testthat) and slow (tests/testthat-slow) test files
-# are included. The slow PNG-regression tests exercise main() and the
+# are included. The slow PNG-regression tests exercise main_isimip3b() and the
 # downstream plotting/comparison functions end-to-end; they are required
 # for the reported coverage number to reflect actual coverage of those
 # I/O+plotting code paths.
@@ -24,11 +27,16 @@ if (!requireNamespace("covr", quietly = TRUE)) {
   stop("covr is not installed. It is locked in renv.lock; run `renv::restore()`.")
 }
 
-src_file <- "fertilizer_scaling_functions.R"
-if (!file.exists(src_file)) {
+src_files <- c(
+  "fertilizer_scaling_common_functions.R",
+  "fertilizer_scaling_isimip3b_functions.R",
+  "fertilizer_scaling_isimip4_functions.R"
+)
+missing <- src_files[!file.exists(src_files)]
+if (length(missing) > 0) {
   stop(sprintf(
     "Run tests/coverage.R from the repo root (missing: %s in %s)",
-    src_file, getwd()))
+    paste(missing, collapse = ", "), getwd()))
 }
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -40,17 +48,20 @@ tests_slow <- list.files("tests/testthat-slow", pattern = "^test-.*\\.R$", full.
 # Slow test bootstrap files. covr does not source setup.R (see header
 # comment), so we inject the bits the slow tests need into covr's env via
 # the test_files list:
-#   * fertilizer_scaling_settings.R sources the shared settings (library()
-#     loads) and defines the constants (crop_to_inputfile etc.) that main()
+#   * fertilizer_scaling_isimip3b_settings.R sources the shared settings (library()
+#     loads) and defines the constants (crop_to_inputfile etc.) that main_isimip3b()
 #     reads at runtime.
+#   * fertilizer_scaling_isimip4_settings.R defines the isimip4_* constants
+#     the ISIMIP4 functions and tests read at runtime.
 #   * tools/diagnostics_png_harness.R defines render_diagnostics_to_png().
 #     The slow test file also sources it via source(...) (no local=TRUE),
 #     which would land it in globalenv — outside covr's env, breaking
-#     lookup of main(). Sourcing it here through covr's sys.source(envir =
+#     lookup of main_isimip3b(). Sourcing it here through covr's sys.source(envir =
 #     env) puts it in env first, where its later test-file source() can't
 #     dislodge it from env-rooted lookups.
 slow_bootstrap <- c(
-  "fertilizer_scaling_settings.R",
+  "fertilizer_scaling_isimip3b_settings.R",
+  "fertilizer_scaling_isimip4_settings.R",
   "tools/diagnostics_png_harness.R"
 )
 
@@ -67,7 +78,7 @@ Sys.setenv(NOT_CRAN = "true")
 Sys.setenv(TESTTHAT_EDITION = "3")
 
 cov <- covr::file_coverage(
-  source_files = src_file,
+  source_files = src_files,
   test_files   = c(helpers, slow_bootstrap, tests_fast, tests_slow)
 )
 

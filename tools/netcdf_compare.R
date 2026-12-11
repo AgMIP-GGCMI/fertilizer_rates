@@ -5,8 +5,9 @@
 # Function library only; sourcing it has no side effects. See
 # tools/compare_netcdf_outputs.R for the CLI.
 #
-# Two files are equal when they have the same dimension names, lengths, units
-# and values, the same variable names, the same missval and prec per variable,
+# Two files are equal when they have the same dimension names, lengths and
+# values, the same attributes on each dimension's coordinate variable (units,
+# calendar, long_name, ...), the same variable names, the same missval and prec per variable,
 # identical variable data (including the NA pattern), identical variable
 # attributes (all of them), and the same global attributes except
 # `creation_date`. Storage settings (compression level, file size) are not
@@ -37,6 +38,14 @@ compare_netcdf_files <- function(ref_path, new_path) {
     if (!identical(ref$dim[[d]]$units, new$dim[[d]]$units)) {
       reasons <- c(reasons, sprintf("dimension %s units differ (%s vs %s)", d,
                                     ref$dim[[d]]$units, new$dim[[d]]$units))
+    }
+    # Units are reported above; a dimension without a coordinate variable has no attributes.
+    ref_dim_atts <- if (isTRUE(ref$dim[[d]]$create_dimvar)) ncdf4::ncatt_get(ref, d) else list()
+    new_dim_atts <- if (isTRUE(new$dim[[d]]$create_dimvar)) ncdf4::ncatt_get(new, d) else list()
+    for (a in setdiff(union(names(ref_dim_atts), names(new_dim_atts)), "units")) {
+      if (!identical(ref_dim_atts[[a]], new_dim_atts[[a]])) {
+        reasons <- c(reasons, sprintf("dimension %s attribute %s differs", d, a))
+      }
     }
   }
 

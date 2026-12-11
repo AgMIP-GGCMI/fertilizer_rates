@@ -1,4 +1,4 @@
-# Tests for read_timeseries_year_slice() in fertilizer_scaling_functions.R.
+# Tests for read_timeseries_year_slice() in fertilizer_scaling_isimip3b_functions.R.
 #
 # This regression ensures the new single-year extraction path returns the
 # same [lon, lat] slice that the previous full historical read would have

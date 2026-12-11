@@ -1,4 +1,4 @@
-# Tests for scale_lambda_timestep() in fertilizer_scaling_functions.R.
+# Tests for scale_lambda_timestep() in fertilizer_scaling_common_functions.R.
 
 make_lambda_fixture <- function() {
   base_rate <- matrix(c(10, 20, 30, 40), nrow = 2, ncol = 2)
