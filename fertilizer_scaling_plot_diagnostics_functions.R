@@ -82,6 +82,15 @@ plot_map <- function(lon, lat, data, title, diverging = FALSE,
   } else {
     zlim <- c(0, 1)
   }
+  # A constant valid field collapses zlim to one value (the lambda floor
+  # zeroes a pre-industrial slice entirely, making its map page all zeros),
+  # and fields' image.plot legend then feeds an all-equal breaks vector to
+  # image(), which aborts with "increasing 'x' and 'y' values expected".
+  # Widen a collapsed zlim by half a unit on either side so the legend has
+  # real breaks.
+  if (diff(zlim) == 0) {
+    zlim <- zlim + c(-0.5, 0.5)
+  }
 
   if (diverging) {
     col_ramp <- colorRampPalette(c("#2166ac", "#4393c3", "#92c5de", "#d1e5f0",

@@ -1,8 +1,11 @@
 #!/bin/bash
 
+# Create logs/ in the submit directory before sbatch (the log paths below are relative to it).
+# Set SCRIPT_DIR below to your checkout path.
+
 #SBATCH --job-name=fert3b_scaling
-#SBATCH --output=/p/projects/macmit/data/GGCMI/AgMIP.input/phase3/n-fertilizer/group_iii/logs/fert3b_%A_%a.out
-#SBATCH --error=/p/projects/macmit/data/GGCMI/AgMIP.input/phase3/n-fertilizer/group_iii/logs/fert3b_%A_%a.err
+#SBATCH --output=logs/fert3b_%A_%a.out
+#SBATCH --error=logs/fert3b_%A_%a.err
 #SBATCH --time=01:00:00
 #SBATCH --qos=standby
 #SBATCH --ntasks=1
@@ -15,9 +18,9 @@
 set -eo pipefail
 
 # Ensure expected runtime directories exist.
-mkdir -p /p/projects/macmit/data/GGCMI/AgMIP.input/phase3/n-fertilizer/group_iii/logs
+mkdir -p logs
 
-SCRIPT_DIR="/p/projects/macmit/users/cmueller/repos/AgMIP-GGCMI/fertilizer_rates"
+SCRIPT_DIR="/TODO/path/to/fertilizer_rates"  # TODO: set to your checkout path
 
 # Full matrix (15 crops) x (1 histsoc + 3 SSP x 2 IAM x 5 GCM) = 465 jobs.
 crops=(swh wwh mai ri1 ri2 soy mil sor pea sgb cas rap sun nut sgc)

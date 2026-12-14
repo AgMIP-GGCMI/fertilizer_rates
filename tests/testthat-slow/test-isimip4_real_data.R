@@ -139,11 +139,17 @@ test_that("maize outputs agree across the four ISIMIP4 runs", {
   expect_cells_close(written_fut, whole[, , 173:251, drop = FALSE], 1e-5, "split vs whole, ssp1vl")
   rm(hist_in, fut_in, whole, written_fut, anchor); gc()
 
-  # 4. Every diagnostics PDF exists and is non-empty.
+  # 4. Every diagnostics PDF exists and is non-empty. The method directory and
+  # name tag exist only when several scaling methods are configured (see
+  # isimip4_output_file), and main_isimip4() applies the same rule here.
+  multi_method <- length(isimip4_scaling_methods) > 1
   for (r in run_names) {
     ts_years <- unlist(lapply(isimip4_runs[[r]]$inputs, function(x) x$years))
-    pdf <- file.path(round_dir(r), "diagnostics", method, sprintf(
-      "n-fertilizer_%s_%s_%s_%d_%d_diagnostics.pdf", crop, r, method, min(ts_years), max(ts_years)))
+    method_diag_dir <- if (multi_method) file.path(round_dir(r), "diagnostics", method) else
+      file.path(round_dir(r), "diagnostics")
+    pdf <- file.path(method_diag_dir, sprintf(
+      "n-fertilizer_%s_%s_%s%d_%d_diagnostics.pdf", crop, r,
+      if (multi_method) paste0(method, "_") else "", min(ts_years), max(ts_years)))
     expect_true(file.exists(pdf) && file.size(pdf) > 0, label = pdf)
   }
 

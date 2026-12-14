@@ -65,15 +65,15 @@ R packages come from `renv.lock`, the single source of truth. The image contains
 
 Each round's script reads its inputs from, and writes its outputs to, directories defined in its settings file, each of which can be overridden by an environment variable.
 
-For ISIMIP3b, `main_isimip3b()` uses three directories defined in [fertilizer_scaling_isimip3b_settings.R](fertilizer_scaling_isimip3b_settings.R); when the variable is unset, the PIK cluster path is used.
+For ISIMIP3b, `main_isimip3b()` uses three directories defined in [fertilizer_scaling_isimip3b_settings.R](fertilizer_scaling_isimip3b_settings.R); an unset variable falls back to the site-specific default coded there, so set all three to your own copies:
 
-| Environment variable | Contents | Default (PIK cluster) |
+| Environment variable | Contents | Example |
 | --- | --- | --- |
-| `FERT_BASE_PATH_5MIN` | Mueller et al. year-2000 N application rates at 5 arc-minutes, one file per input crop (some GGCMI crops share a file) | `/p/projects/ikiimp/5min_input/toolbox_paper_application/fertilizer_paper/tmp/work_5min` |
-| `FERT_BASE_PATH_TIMESERIES` | ISIMIP3b `n-fertilizer-5crops` time series (LUH2 crop functional types) | `/p/projects/isimip/isimip/ISIMIP3b/InputData/socioeconomic/n-fertilizer` |
-| `FERT_OUTPUT_BASE_PATH` | Output NetCDFs and diagnostic PDFs | `/p/projects/macmit/data/GGCMI/AgMIP.input/phase3/n-fertilizer/group_iii` |
+| `FERT_BASE_PATH_5MIN` | Mueller et al. year-2000 N application rates at 5 arc-minutes, one file per input crop (some GGCMI crops share a file) | `/path/to/mueller_n-rates_5arcmin` |
+| `FERT_BASE_PATH_TIMESERIES` | ISIMIP3b `n-fertilizer-5crops` time series (LUH2 crop functional types) | `/path/to/ISIMIP3b/InputData/socioeconomic/n-fertilizer` |
+| `FERT_OUTPUT_BASE_PATH` | Output NetCDFs and diagnostic PDFs | `/path/to/output/phase3_group_iii` |
 
-For ISIMIP4, `main_isimip4()` uses four directories defined in [fertilizer_scaling_isimip4_settings.R](fertilizer_scaling_isimip4_settings.R); when the variable is unset, a path under `./data/`, relative to the repo root, is used. On the PIK cluster they are `FERT4_GAPFILLED_PATH=/p/projects/macmit/data/GGCMI/phase4/fertilizer/gapfill_0p5deg`, `FERT4_ISIMIP4A_PATH=/p/projects/isimip/isimip/ISIMIP4a/InputData/socioeconomic/n-fertilizer`, `FERT4_ISIMIP4B_PATH=/p/projects/isimip/isimip/ISIMIP4b/InputData/socioeconomic/n-fertilizer`, and `FERT4_OUTPUT_BASE_PATH=/p/projects/macmit/data/GGCMI/AgMIP.input/phase4` (see [ISIMIP4 production sweep](README.md#isimip4-production-sweep-pik-cluster)).
+For ISIMIP4, `main_isimip4()` uses four directories defined in [fertilizer_scaling_isimip4_settings.R](fertilizer_scaling_isimip4_settings.R); when the variable is unset, a path under `./data/`, relative to the repo root, is used. What each of the four must point at is listed in the [ISIMIP4 production sweep](README.md#isimip4-production-sweep-pik-cluster).
 
 | Environment variable | Contents | Default |
 | --- | --- | --- |

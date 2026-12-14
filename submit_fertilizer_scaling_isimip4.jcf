@@ -18,7 +18,7 @@
 
 set -eo pipefail
 
-SCRIPT_DIR="/TODO/path/to/fertilizer_rates"  # TODO: set the PIK checkout path
+SCRIPT_DIR="/TODO/path/to/fertilizer_rates"  # TODO: set to your checkout path
 
 # Checked here, before slurm_run_task.sh enables `set -u` and loads modules.
 for v in FERT4_GAPFILLED_PATH FERT4_ISIMIP4A_PATH FERT4_ISIMIP4B_PATH FERT4_OUTPUT_BASE_PATH; do

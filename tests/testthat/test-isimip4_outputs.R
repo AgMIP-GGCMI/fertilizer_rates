@@ -23,10 +23,16 @@ test_that("years outside the computed series are errors", {
 })
 
 test_that("output file names mirror the ISIMIP template", {
+  template <- "ssp1vlsoc-noadapt/n-fertilizer-5crops_ssp1vl_30arcmin_annual_2022_2100.nc"
+  # Single production method: neither the directory nor the name carries it.
+  local_mocked_globals(isimip4_scaling_methods = "lambda")
   expect_equal(
-    isimip4_output_file("/o/isimip4b",
-                        "ssp1vlsoc-noadapt/n-fertilizer-5crops_ssp1vl_30arcmin_annual_2022_2100.nc",
-                        "mai", "lambda"),
+    isimip4_output_file("/o/isimip4b", template, "mai", "lambda"),
+    "/o/isimip4b/ssp1vlsoc-noadapt/n-fertilizer_mai_ssp1vl_30arcmin_annual_2022_2100.nc")
+  # Several methods: the <method> directory and name tag keep the files apart.
+  local_mocked_globals(isimip4_scaling_methods = c("relative", "lambda"))
+  expect_equal(
+    isimip4_output_file("/o/isimip4b", template, "mai", "lambda"),
     "/o/isimip4b/ssp1vlsoc-noadapt/lambda/n-fertilizer_mai_ssp1vl_lambda_30arcmin_annual_2022_2100.nc")
   expect_error(isimip4_output_file("/o", "x/other.nc", "mai", "lambda"), "unexpected template name")
 })

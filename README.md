@@ -68,7 +68,7 @@ Of the packages above, the NPKGRIDS pipeline loads `ncdf4`, `fields`, `maps`, an
 
 ### Input and output locations
 
-By default the ISIMIP3b script reads its inputs from, and writes its outputs to, fixed paths on the PIK cluster (the `FERT_*` variables). The ISIMIP4 script's defaults are paths under `./data/`, relative to the repo root (the `FERT4_*` variables: `FERT4_GAPFILLED_PATH`, `FERT4_ISIMIP4A_PATH`, `FERT4_ISIMIP4B_PATH`, and `FERT4_OUTPUT_BASE_PATH`); the [ISIMIP4 production sweep](#isimip4-production-sweep-pik-cluster) lists the PIK values. To point either script at other copies, set the variables in a `.Renviron` file — see [Input data and paths](DEVELOPMENT.md#input-data-and-paths), which also gives the expected layout under `data/`. The SLURM jobs skip `.Renviron`; see each round's production sweep. The NPKGRIDS pipeline has its own locations, in `npkgrids_pipeline_settings.R`, each overridable through the matching `NPKGRIDS_*_DIR` variable (see [Configuration](#configuration)).
+By default the ISIMIP3b script reads its inputs from, and writes its outputs to, fixed paths on the PIK cluster (the `FERT_*` variables). The ISIMIP4 script's defaults are paths under `./data/`, relative to the repo root (the `FERT4_*` variables: `FERT4_GAPFILLED_PATH`, `FERT4_ISIMIP4A_PATH`, `FERT4_ISIMIP4B_PATH`, and `FERT4_OUTPUT_BASE_PATH`); the [ISIMIP4 production sweep](#isimip4-production-sweep-pik-cluster) shows what each of the four must point at. To point either script at other copies, set the variables in a `.Renviron` file — see [Input data and paths](DEVELOPMENT.md#input-data-and-paths), which also gives the expected layout under `data/`. The SLURM jobs skip `.Renviron`; see each round's production sweep. The NPKGRIDS pipeline has its own locations, in `npkgrids_pipeline_settings.R`, each overridable through the matching `NPKGRIDS_*_DIR` variable (see [Configuration](#configuration)).
 
 ## NPKGRIDS gap-filled 0.5° N fertilizer product (GGCMI phase 4)
 
@@ -373,7 +373,7 @@ When both methods are enabled, a comparison PDF is also written to the scenario 
 sbatch submit_fertilizer_scaling_isimip3b.jcf
 ```
 
-The job body (module load, task checks, `RENV_CONFIG_AUTOLOADER_ENABLED=FALSE`, the `Rscript --vanilla` call) lives in `slurm_run_task.sh`, which the `.jcf` sources from `SCRIPT_DIR`; it must sit there next to the `.jcf` on the cluster, or the job exits with status 4. The job changes into a hard-coded `SCRIPT_DIR`, writes logs to `logs/` under the default output path (the `--output`, `--error`, and `mkdir -p` lines), and charges the `macmit` account. It runs `Rscript --vanilla`, which ignores `.Renviron`, so outputs go to the default production output path unless you export the `FERT_*` variables in your shell before running `sbatch`. Edit these before submitting from another checkout or account, and if you change the log location, create that directory before running `sbatch` (SLURM won't create it).
+The job body (module load, task checks, `RENV_CONFIG_AUTOLOADER_ENABLED=FALSE`, the `Rscript --vanilla` call) lives in `slurm_run_task.sh`, which the `.jcf` sources from `SCRIPT_DIR`; it must sit there next to the `.jcf` in your checkout, or the job exits with status 4. Before submitting: set `SCRIPT_DIR` in the `.jcf` to your checkout path, and create a `logs/` directory in the submit directory (the logs go to relative `logs/` paths and SLURM won't create it). It runs `Rscript --vanilla`, which ignores `.Renviron`, so outputs go to the site-specific defaults in the settings file unless you export the `FERT_*` variables in your shell before running `sbatch`. Edit the `--account` line when submitting under a different account.
 
 ## ISIMIP4 (groups I and II)
 
@@ -434,14 +434,18 @@ When both methods are enabled, a comparison PDF of the run's series files is als
 
 ```bash
 mkdir -p logs
-export FERT4_GAPFILLED_PATH=/p/projects/macmit/data/GGCMI/phase4/fertilizer/gapfill_0p5deg
-export FERT4_ISIMIP4A_PATH=/p/projects/isimip/isimip/ISIMIP4a/InputData/socioeconomic/n-fertilizer
-export FERT4_ISIMIP4B_PATH=/p/projects/isimip/isimip/ISIMIP4b/InputData/socioeconomic/n-fertilizer
-export FERT4_OUTPUT_BASE_PATH=/p/projects/macmit/data/GGCMI/AgMIP.input/phase4
+# gap-fill pipeline output dir (GAP_DIR; holds NPKGRIDS_0p5deg_gapfilled_<input>.nc)
+export FERT4_GAPFILLED_PATH=/path/to/npkgrids_gapfilled_0p5deg
+# ISIMIP4a/4b socioeconomic n-fertilizer input trees (each holds histsoc/ and the
+# scenario subdirectories of n-fertilizer-5crops_*_30arcmin_annual_*.nc)
+export FERT4_ISIMIP4A_PATH=/path/to/ISIMIP4a/InputData/socioeconomic/n-fertilizer
+export FERT4_ISIMIP4B_PATH=/path/to/ISIMIP4b/InputData/socioeconomic/n-fertilizer
+# written to: outputs appear under <this>/isimip4<a|b>/<soc dir>/
+export FERT4_OUTPUT_BASE_PATH=/path/to/output
 sbatch submit_fertilizer_scaling_isimip4.jcf
 ```
 
-These are the PIK cluster paths. The job runs `Rscript --vanilla`, which skips `.Renviron`, so these exports are the only way to set the paths, and it exits with status 5 if any of the four is unset or empty. It runs from `SCRIPT_DIR`, so give absolute paths. Its logs go to `logs/fert4_<job id>_<task id>.out` and `.err` in the submit directory, which SLURM won't create. Like the ISIMIP3b job, it sources its job body from `slurm_run_task.sh`, which must sit in `SCRIPT_DIR` with `fertilizer_scaling_isimip4.R`, or the job exits with status 4. It charges the `macmit` account, which is still to be confirmed.
+Every user sets these four to their own copies; the placeholders say what each must contain. The job runs `Rscript --vanilla`, which skips `.Renviron`, so these exports are the only way to set the paths, and it exits with status 5 if any of the four is unset or empty. It runs from `SCRIPT_DIR`, so give absolute paths. Its logs go to `logs/fert4_<job id>_<task id>.out` and `.err` in the submit directory, which SLURM won't create. Like the ISIMIP3b job, it sources its job body from `slurm_run_task.sh`, which must sit in `SCRIPT_DIR` with `fertilizer_scaling_isimip4.R`, or the job exits with status 4. It charges the `macmit` account, which is still to be confirmed.
 
 ### Known limitations
 
@@ -450,7 +454,7 @@ The gap-filled baseline ISIMIP4 waits for is half ready. The NPKGRIDS half is in
 - Output is NA wherever ISIMIP's crop-type series is NA, which is most land without that crop type in LUH3. For maize in 2020 that is 30,853 of the 67,531 0.5° cells with NPKGRIDS land, 2,680 of them with maize in CROPGRIDS.
 - A few coastal cells with an ISIMIP value but no NPKGRIDS land stay NA (maize: 90).
 
-The PIK settings for the production sweep are still placeholders: `SCRIPT_DIR` in `submit_fertilizer_scaling_isimip4.jcf` (`/TODO/path/to/fertilizer_rates`) and the account (`macmit`, unconfirmed). The four `FERT4_*` cluster paths are known and listed in [ISIMIP4 production sweep](#isimip4-production-sweep-pik-cluster).
+The PIK settings for the production sweep are still placeholders: `SCRIPT_DIR` in `submit_fertilizer_scaling_isimip4.jcf` (`/TODO/path/to/fertilizer_rates`) and the account (`macmit`, unconfirmed). The four `FERT4_*` paths are site-specific and must be exported by each user before `sbatch` (see [ISIMIP4 production sweep](#isimip4-production-sweep-pik-cluster) for what each points at).
 
 ## Development
 
