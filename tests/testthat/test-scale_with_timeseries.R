@@ -542,6 +542,59 @@ test_that("lambda delayed anchor defaults to searching timeseries", {
   expect_equal(as.vector(out), 100 * c(1.25, 1.5, 2) / 1.25)
 })
 
+test_that("anchored lambda floors pre-industrial years below the threshold to 0", {
+  # base map above TS(base year): lambda < 1, whose anomaly cannot reach 0
+  # (residual base * (1 - R^(1/sqrt(R) - 1)), ~18% of base at R = 2).
+  base_rate <- matrix(120, 1, 1)
+  ts <- array(c(0.3, NA, 2, 30, 60), dim = c(1, 1, 5))  # TS(2050) = 60
+  out <- scale_with_timeseries(base_rate, ts, base_year = 2050,
+                               start_year = 2046, end_year = 2050,
+                               method = "lambda", anchor_timeseries = ts)
+  expect_equal(out[1, 1, 1], 0)          # TS 0.3 < 1 kg/ha: no fertilizer yet
+  expect_true(is.na(out[1, 1, 2]))       # NA time-series years stay NA
+  # TS 2 < TS(2050) = 60: capped at the multiplicative estimate 4 (the
+  # uncapped anomaly would give 120 * (1 - 58/120 * (120/60)^0.7) ~= 25)
+  expect_equal(out[1, 1, 3], 120 * 2 / 60)
+  expect_equal(out[1, 1, 5], 120)        # the anchor year keeps the base amplitude
+  # Unanchored (ISIMIP3b) calls keep the historical anomaly residual instead.
+  out3b <- scale_with_timeseries(base_rate, ts, base_year = 2050,
+                                 start_year = 2046, end_year = 2050,
+                                 method = "lambda")
+  expect_gt(out3b[1, 1, 1], 20)
+})
+
+test_that("anchored lambda caps years below the base-year level proportionally", {
+  # Three cells on a [3, 1] grid: a lambda cell whose base map runs above the
+  # base-year series (Russia/Australia-like), a zero-base cell, and a cell
+  # with no base map (NA). Base-year slice is 22 everywhere (year 4).
+  base_rate <- matrix(c(150, 0, NA), 3, 1)
+  ts <- array(NA_real_, dim = c(3, 1, 5))
+  ts[1, 1, ] <- c(0.5, 6.7, 9.5, 22, 25)
+  ts[2, 1, ] <- ts[1, 1, ]
+  ts[3, 1, ] <- c(0.5, 2, 10, 22, 30)
+  out <- scale_with_timeseries(base_rate, ts, base_year = 2049,
+                               start_year = 2046, end_year = 2050,
+                               method = "lambda", anchor_timeseries = ts)
+  lam_high <- (150 / 22)^sqrt(22 / 150)  # (base / TS_base)^lambda, lambda = 0.38
+  # below the base-year level: proportional base * TS(t) / TS_base
+  expect_equal(as.vector(out[1, 1, 2:3]), 150 * c(6.7, 9.5) / 22)
+  # at and above it: unchanged lambda (exactly base at TS_base; the anomaly
+  # amplification R^lambda applies above)
+  expect_equal(out[1, 1, 4], 150)
+  expect_equal(out[1, 1, 5], 150 + 3 * lam_high)
+  # floor still zeroes the sub-threshold year
+  expect_equal(out[1, 1, 1], 0)
+  # zero-base cells keep their raw series above the threshold, un-capped
+  expect_equal(as.vector(out[2, 1, 2:5]), c(6.7, 9.5, 22, 25))
+  # no base map: stays NA
+  expect_true(all(is.na(out[3, 1, ])))
+  # Unanchored (ISIMIP3b) calls keep the uncapped lambda anomaly instead.
+  out3b <- scale_with_timeseries(base_rate, ts, base_year = 2049,
+                                 start_year = 2046, end_year = 2050,
+                                 method = "lambda")
+  expect_equal(out3b[1, 1, 2], 150 * (1 + (6.7 - 22) / 150 * lam_high))
+})
+
 test_that("anchor_timeseries on a different grid is an error", {
   expect_error(
     scale_with_timeseries(matrix(100, 1, 1), array(2, c(1, 1, 3)),

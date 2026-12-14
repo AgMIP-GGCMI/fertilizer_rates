@@ -32,6 +32,7 @@ With λ = 1 this reduces to the relative-change method below. Where the timeseri
 - results are clamped to 0–500 kg ha⁻¹ yr⁻¹;
 - cells with a zero spatial baseline take the raw timeseries;
 - cells whose base-year timeseries value is below 1 kg ha⁻¹ yr⁻¹ instead take `base_rate × timeseries[t] / timeseries[y*]`, where y* is the first year of the anchor series (below) in which the timeseries reaches 1. If the series never reaches 1, the cell takes the raw timeseries;
+- **ISIMIP4 only:** years whose timeseries value is finite but below that 1 kg ha⁻¹ yr⁻¹ — this crop type had no industrial fertilizer yet — are set to 0; years whose timeseries is below its base-year value are additionally capped at the multiplicative estimate `base_rate × timeseries[t] / timeseries[Y]`. The cap is needed because for λ < 1 the anomaly cannot reach zero: it floors at the residual `base_rate × [1 − (base_rate / timeseries[Y])^(λ − 1)]` > 0 (≈18% of the base rate at a base/TS[Y] ratio of 2, more as the ratio grows), which shows pre-Haber-Bosch fertilization across whole regions where a modern detailed base map runs several times above the nationally allocated base-year series (1850 Russia or Australia). The cap equals the lambda result at `timeseries[Y]`, so the regimes join continuously, and years at or above the base-year level keep the lambda damping unchanged (series overshoots such as the late-Soviet peak, and all futures). ISIMIP3b has neither adjustment: its base map and timeseries[Y] are calibrated to each other (ratio ≈1, λ ≈1), so pre-industrial years already scale to ≈0 there;
 - cells with no spatial baseline, and cells with a nonzero spatial baseline but no base-year timeseries value, are NA, and so is any cell in a year where its timeseries is NA.
 
 Where timeseries[Y] and the anchor series come from depends on the round:
@@ -39,7 +40,7 @@ Where timeseries[Y] and the anchor series come from depends on the round:
 - **ISIMIP3b:** timeseries[2000] comes from the histsoc file, for the futures too. The anchor series is the run's own series (1850–2014 for histsoc, 2015–2100 for futures), so for histsoc y* can fall before 2000.
 - **ISIMIP4:** every run, the 4a run included, takes timeseries[2020] and the anchor series (1850–2021) from the ISIMIP4b histsoc file. All ISIMIP4 runs therefore share one set of per-cell parameters (λ, timeseries[2020], y*); only timeseries[t] comes from the run's own series.
 
-Outputs go to a `lambda/` directory in the round's output tree.
+ISIMIP3b outputs go to a `lambda/` directory in its output tree; ISIMIP4, running a single method, writes directly into the scenario directories (see [ISIMIP4 outputs](#isimip4-outputs)).
 
 An alternative **relative-change** method, `scaled[t] = base_rate × (timeseries[t] / timeseries[Y])`, is also implemented. It preserves the spatial pattern and applies the temporal trend as a multiplicative factor, writing to a parallel `relative/` directory; cells with a zero spatial baseline stay NA. It is not run in production, but can be enabled for comparison through `scaling_methods` for ISIMIP3b (see [Running one job](#running-one-job)) or `isimip4_scaling_methods` for ISIMIP4 (see [Running one ISIMIP4 job](#running-one-isimip4-job)). Each run also writes a diagnostics PDF per enabled method and, when both methods are enabled, a relative-vs-lambda comparison PDF.
 

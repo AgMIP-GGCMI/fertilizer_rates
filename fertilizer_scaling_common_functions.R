@@ -351,7 +351,11 @@ diagnose_extreme_values <- function(scaled_data, base_rate, base_timeseries,
 #           for future scenarios, whose series starts in 2015)
 #   anchor_timeseries: Optional [lon, lat, t] series searched for the lambda
 #           delayed-anchor year y* instead of timeseries (ISIMIP4 passes the
-#           histsoc series so every run uses the same y*)
+#           histsoc series so every run uses the same y*). Giving it also
+#           enables the two lambda low-side adjustments: years whose TS is
+#           finite but below the delayed-anchor threshold (1 kg N/ha) scale
+#           to 0, and years whose TS is below TS(base year) are capped at the
+#           multiplicative estimate base_rate * TS(t) / TS(base year).
 #
 # Returns:
 #   Scaled data [lon, lat, time]
@@ -459,6 +463,44 @@ scale_with_timeseries <- function(base_rate, timeseries, base_year = 2000,
           if (any(unresolved_cells)) {
             slice[unresolved_cells] <- ts_t[unresolved_cells]
             slice[!is.na(slice) & slice < 0] <- 0
+          }
+        }
+
+        # Industrial-fertilizer floor, on for anchored runs only (ISIMIP4
+        # passes anchor_timeseries; ISIMIP3b keeps its historical behavior):
+        # a finite time-series year below the delayed-anchor threshold says
+        # this crop type had no industrial fertilizer yet, and the scaled
+        # value is 0 there. Needed because the lambda anomaly cannot reach 0
+        # when the base map is above TS(base year): with lambda < 1 the
+        # residual as TS -> 0 is base * (1 - (base/TS_base)^(lambda - 1)),
+        # e.g. 18% of the base rate at base/TS_base = 2, which shows
+        # pre-Haber-Bosch fertilization (1850 Russia, Australia) wherever a
+        # modern base map exceeds the allocated base-year series. Raw
+        # sub-threshold signals and delayed-anchor slices for such years are
+        # floored too. NA time-series years stay NA.
+        if (!is.null(anchor_timeseries)) {
+          no_fert <- valid_base_lambda & !is.na(slice) &
+            is.finite(ts_t) & ts_t < delayed_anchor_threshold
+          slice[no_fert] <- 0
+
+          # Proportional low-side cap, same anchored-runs-only gate: while
+          # the series is below its base-year value, the multiplicative
+          # estimate base * TS(t)/TS_base bounds the lambda anomaly from
+          # above. The anomaly cannot fall to zero either (it floors at
+          # base * (1 - (base/TS_base)^(lambda - 1)), which in the delivered
+          # runs left >100 kg/ha in 1850 Russia and ~200 in Australia where
+          # the base map runs 5-10x the allocated base-year series); the cap
+          # follows the series proportionally and equals the lambda result at
+          # TS_base, so the two join smoothly. Years at or above TS_base keep
+          # the lambda result (the agreed damping there), zero-base cells
+          # keep their raw trajectory, and NA stays NA. The multiplicative
+          # form is also what the delayed-anchor branch already uses.
+          low_side <- base_rate > 0 & !is.na(slice) &
+            is.finite(base_timeseries) & base_timeseries > 0 &
+            is.finite(ts_t) & ts_t < base_timeseries
+          if (any(low_side)) {
+            slice[low_side] <- pmin(slice[low_side],
+              base_rate[low_side] * ts_t[low_side] / base_timeseries[low_side])
           }
         }
 
