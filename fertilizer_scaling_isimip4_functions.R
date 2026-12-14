@@ -49,6 +49,126 @@ load_gapfilled_base_rate <- function(file) {
 }
 
 # ----------------------------------------------------------------------------
+# load_country_mask
+# ----------------------------------------------------------------------------
+# The [lon, lat] integer country codes fill_missing_national() averages by,
+# read from the gap-fill stage's cached modal-country grid (one matrix saved as
+# rds with lon/lat in its attributes, see npk_country_mask() in
+# npkgrids_common_functions.R). Sea and code-less cells are NA. lon is matched
+# against the caller's ascending lon; a descending lat is flipped to ascending
+# the way load_gapfilled_base_rate() flips its arrays. Errors if the file is
+# missing, does not hold a matrix with lon/lat attributes, or its grid differs
+# from the caller's.
+# ----------------------------------------------------------------------------
+load_country_mask <- function(file, lon, lat) {
+  if (!file.exists(file)) stop("Input file does not exist: ", file)
+  m <- tryCatch(readRDS(file), error = function(e) {
+    stop("load_country_mask: cannot read ", file, ": ", conditionMessage(e))
+  })
+  if (!is.matrix(m)) stop("load_country_mask: not a matrix: ", file)
+  mlon <- attr(m, "lon")
+  mlat <- attr(m, "lat")
+  if (is.null(mlon) || is.null(mlat)) {
+    stop("load_country_mask: no lon/lat attributes in ", file)
+  }
+  mlon <- as.numeric(mlon)
+  mlat <- as.numeric(mlat)
+  if (length(mlon) != nrow(m) || length(mlat) != ncol(m)) {
+    stop("load_country_mask: lon/lat attributes disagree with the grid in ", file)
+  }
+  lat <- as.numeric(lat)
+  if (!isTRUE(all.equal(mlon, as.numeric(lon)))) {
+    stop("load_country_mask: lon differs from the base-map grid")
+  }
+  if (isTRUE(all.equal(rev(mlat), lat))) {
+    m <- m[, rev(seq_len(ncol(m))), drop = FALSE]
+  } else if (!isTRUE(all.equal(mlat, lat))) {
+    stop("load_country_mask: lat differs from the base-map grid")
+  }
+  m[!is.finite(m)] <- NA
+  # Rebuild rather than coerce in place: as.integer() would drop the dimensions,
+  # and the mask's own lon/lat attributes are not wanted downstream.
+  matrix(as.integer(m), nrow = nrow(m), ncol = ncol(m))
+}
+
+# ----------------------------------------------------------------------------
+# fill_missing_national
+# ----------------------------------------------------------------------------
+# Gap-fills the scaled field. ISIMIP's 5-crop series are not gap-filled in
+# space or in time, so the scaling leaves NA wherever such a series has no
+# value for a cell-year; a delivery full of NAs on land is unusable for LPJmL.
+# Every cell the base map has a rate for therefore gets one: the national mean
+# of that same year, CROPGRIDS harvested-area weighted, over the cells of that
+# country which do have a scaled value (weight > 0), or the global mean of that
+# year where the country has none. Cells the base map leaves NA (sea) stay NA.
+#
+# Averaging per year rather than once for the whole record keeps the shape of
+# the record: a country's 1850 mean is near zero because the industrial-floor
+# has already driven the cells behind it there, and its Green Revolution ramp
+# and its plateau fall in the same decades for the filled cells as for the
+# modelled ones. One national average for all years would put modern rates on
+# pre-industrial cells, which is the failure the floor exists to prevent.
+#
+# Args:
+#   scaled: [lon, lat, t] scaled output, NA where the series had no value
+#   base_rate: [lon, lat] base map; its NA cells are left NA
+#   country: [lon, lat] integer codes from load_country_mask(), NA at sea
+#   weight: [lon, lat] CROPGRIDS harvested area [ha] beside each base rate
+#
+# Returns list(data = the filled array, flag = an integer array of the same
+# shape holding the fill_flag codes, see fill_flag_values()).
+# ----------------------------------------------------------------------------
+fill_missing_national <- function(scaled, base_rate, country, weight) {
+  grid <- dim(scaled)[1:2]
+  if (!identical(dim(base_rate), grid) || !identical(dim(country), grid) ||
+      !identical(dim(weight), grid)) {
+    stop("fill_missing_national: base_rate/country/weight must match scaled's grid")
+  }
+  w <- weight
+  # A weight that is missing, negative, or sits at sea cannot carry an average.
+  w[!is.finite(w) | w < 0 | is.na(country)] <- 0
+  wv <- as.vector(w)
+  iso <- as.integer(country)
+  # The mask's own convention: non-positive codes are ocean, not a country.
+  codes <- sort(unique(iso[!is.na(iso) & iso > 0]))
+  filled <- scaled
+  flag <- array(0L, dim = dim(scaled))
+  if (!length(codes)) return(list(data = filled, flag = flag))   # no country grid at all
+  # Unusable cells (sea, mask gaps) are summed into level 0, whose row is dropped;
+  # naming the level keeps rowsum from warning about NA groups.
+  group <- factor(ifelse(is.na(iso) | iso <= 0, 0L, iso), levels = c(0L, codes))
+  code_pos <- match(iso, codes)             # per cell, NA where the country is unknown
+  land <- !is.na(as.vector(base_rate))
+  zero_row <- 1L
+  for (k in seq_len(dim(scaled)[3])) {
+    x <- as.vector(scaled[, , k])
+    own <- !is.na(x) & wv > 0
+    if (!any(own)) next                     # nothing to average: leave the year alone
+    vals <- ifelse(own, x, NA_real_)
+    wts <- ifelse(own, wv, NA_real_)
+    den <- rowsum(wts, group, na.rm = TRUE)[-zero_row, 1]
+    national <- rowsum(vals * wv, group, na.rm = TRUE)[-zero_row, 1] / den
+    # rowsum reports an empty group as 0: only a positive weight total means a mean.
+    national[den == 0] <- NA_real_
+    global <- sum(vals * wv, na.rm = TRUE) / sum(wts, na.rm = TRUE)
+    # Only land the base map has a rate for may be filled.
+    target <- is.na(x) & land
+    by_country <- national[code_pos]
+    use_national <- target & !is.na(by_country)
+    use_global <- target & is.na(by_country) & is.finite(global)
+    x[use_national] <- by_country[use_national]
+    x[use_global] <- global
+    filled[, , k] <- matrix(x, nrow = grid[1])
+    fl <- integer(length(x))
+    fl[use_national] <- 1L
+    fl[use_global] <- 2L
+    flag[, , k] <- matrix(fl, nrow = grid[1])
+  }
+  list(data = filled, flag = flag)
+}
+
+
+# ----------------------------------------------------------------------------
 # isimip4_output_slice
 # ----------------------------------------------------------------------------
 # out$fixed_year NA: scaled[, , years matching out$years].
@@ -93,13 +213,15 @@ isimip4_output_file <- function(round_dir, template, crop, method) {
 # ----------------------------------------------------------------------------
 # Write data [lon, lat, t] with write_fertilizer_netcdf(), copying only the
 # time axis (values, units, calendar) from template_file, the ISIMIP input
-# file this output mirrors. lat is neither checked nor reordered: callers pass
-# it ascending with data to match, unlike the ISIMIP templates, which run
-# north to south. Returns out_file invisibly. Errors if the template file is
-# missing, has no time variable or time units, or has a different number of
-# time steps from data.
+# file this output mirrors. `flag`, when given, is written beside the rates as
+# fill_flag (see write_fertilizer_netcdf()). lat is neither checked nor
+# reordered: callers pass it ascending with data to match, unlike the ISIMIP
+# templates, which run north to south. Returns out_file invisibly. Errors if
+# the template file is missing, has no time variable or time units, or has a
+# different number of time steps from data.
 # ----------------------------------------------------------------------------
-write_isimip4_netcdf <- function(data, lon, lat, template_file, out_file, crop, global_atts) {
+write_isimip4_netcdf <- function(data, lon, lat, template_file, out_file, crop, global_atts,
+                                 flag = NULL) {
   if (!file.exists(template_file)) stop("Template file does not exist: ", template_file)
   tnc <- nc_open(template_file)
   on.exit(nc_close(tnc), add = TRUE)
@@ -118,7 +240,7 @@ write_isimip4_netcdf <- function(data, lon, lat, template_file, out_file, crop, 
   }
   dim_time <- ncdim_def("time", time_units$value, time_vals,
                         calendar = if (cal$hasatt) cal$value else NA)
-  write_fertilizer_netcdf(data, lon, lat, dim_time, out_file, crop, global_atts)
+  write_fertilizer_netcdf(data, lon, lat, dim_time, out_file, crop, global_atts, flag)
 }
 
 # ----------------------------------------------------------------------------
@@ -126,13 +248,15 @@ write_isimip4_netcdf <- function(data, lon, lat, template_file, out_file, crop, 
 # ----------------------------------------------------------------------------
 # Every input file a run of main_isimip4 reads for the given crop (a
 # ggcmi_cropnames code) and runs (a subset of isimip4_runs): the crop's
-# gap-filled 0.5 degree base-rate file, the anchor file every run reads, and
-# each run's time-series and template files. Paths are relative to the working
-# directory when the settings' paths are.
+# gap-filled 0.5 degree base-rate file, the country grid the national fill
+# averages by, the anchor file every run reads, and each run's time-series and
+# template files. Paths are relative to the working directory when the
+# settings' paths are.
 # ----------------------------------------------------------------------------
 isimip4_input_files <- function(crop, runs) {
   npk_name <- ggcmi_crop_to_inputcrop[[crop]]
   c(file.path(isimip4_gapfilled_path, sprintf(isimip4_gapfilled_file_pattern, npk_name)),
+    isimip4_country_mask_file,
     file.path(isimip4_ts_roots[[isimip4_anchor$root]], isimip4_anchor$file),
     unlist(lapply(runs, function(run) {
       file.path(isimip4_ts_roots[[run$root]], c(vapply(run$inputs, function(x) x$file, ""),
@@ -144,10 +268,12 @@ isimip4_input_files <- function(crop, runs) {
 # main_isimip4
 # ----------------------------------------------------------------------------
 # Process one crop for one run in isimip4_runs: load the crop's gap-filled
-# base map,
-# read the run's time series, scale with each method in
+# base map and the country grid, read the run's time series, scale with each
+# method in
 # isimip4_scaling_methods using one set of per-cell parameters (TS(base
-# year) and the delayed-anchor search series from isimip4_anchor), write
+# year) and the delayed-anchor search series from isimip4_anchor), fill the
+# cell-years that method left NA from the crop time series
+# (fill_missing_national, which also yields the fill_flag provenance), write
 # each output in the run's outputs list, and write diagnostics PDFs under
 # <output>/isimip<root>/diagnostics/ (<root> is the run's root, "4a" or "4b";
 # with more than one scaling method, each method's PDFs go into a <method>/
@@ -177,6 +303,7 @@ main_isimip4 <- function(crop, run_name) {
 
   base <- load_gapfilled_base_rate(
     file.path(isimip4_gapfilled_path, sprintf(isimip4_gapfilled_file_pattern, npk_name)))
+  country <- load_country_mask(isimip4_country_mask_file, base$lon, base$lat)
 
   anchor <- read_timeseries_files(
     file.path(isimip4_ts_roots[[isimip4_anchor$root]], isimip4_anchor$file),
@@ -207,6 +334,16 @@ main_isimip4 <- function(crop, run_name) {
                                     base_timeseries = base_ts,
                                     anchor_timeseries = anchor$data)
     test_scaling(scaled, ts$data, base$data, start_year, isimip4_base_year, method = method)
+    # ISIMIP's crop-type series are not gap-filled, so the scaling leaves NA on
+    # much of the land it has a base rate for. Fill those years with the
+    # national (or, where a country has no scaled cell, global) mean of the
+    # same year before anything is plotted or written, so the delivered files
+    # and their diagnostics show the field LPJmL will read.
+    fill <- fill_missing_national(scaled, base$data, country, base$weight)
+    scaled <- fill$data
+    print(sprintf(paste("National fill: %d cell-years from national means, %d from the",
+                        "global mean; %d cell-years stay NA (no base rate there)"),
+                  sum(fill$flag == 1L), sum(fill$flag == 2L), sum(is.na(scaled))))
     method_diag_dir <- if (multi_method) file.path(diag_dir, method) else diag_dir
     dir.create(method_diag_dir, recursive = TRUE, showWarnings = FALSE)
     plot_diagnostics(base$data, scaled, ts$data, base$lon, base$lat,
@@ -233,11 +370,15 @@ main_isimip4 <- function(crop, run_name) {
                              " ", funcgroup, " time series"),
              base_year = isimip4_base_year,
              scaling_method = method,
-             isimip_run = run_name),
+             isimip_run = run_name,
+             gap_fill = paste("cell-years without a value in the ISIMIP series hold the",
+                              "CROPGRIDS area-weighted national (fill_flag 1) or global",
+                              "(fill_flag 2) mean of the same year; sea cells stay missing")),
           fixed_att,
           list(creation_date = as.character(Sys.Date()),
                contact = "info@pik-potsdam.de",
-               institution = "Potsdam Institute for Climate Impact Research")))
+               institution = "Potsdam Institute for Climate Impact Research")),
+        isimip4_output_slice(fill$flag, ts$years, out))
     }
     scaled_by_method[[method]] <- scaled
   }

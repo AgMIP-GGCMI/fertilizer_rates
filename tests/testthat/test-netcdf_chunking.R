@@ -1,6 +1,7 @@
 # Tests for write_fertilizer_netcdf() in fertilizer_scaling_common_functions.R:
 # the chunking and compression choices of the output variable, the global
-# attributes, and that the caller's array is left unmodified.
+# attributes, the optional fill_flag provenance variable, and that the caller's
+# array is left unmodified.
 
 make_writer_inputs <- function() {
   lon <- seq(-179.75, by = 0.5, length.out = 4)
@@ -49,4 +50,45 @@ test_that("write_fertilizer_netcdf does not modify the caller's array", {
 
   expect_true(is.na(x$arr[2, 2, 2]))
   expect_identical(x$arr, before)
+})
+
+test_that("a flag is written as fill_flag with its CF codes, and rates keep their NAs", {
+  tmp <- withr::local_tempfile(fileext = ".nc")
+  x <- make_writer_inputs()
+  x$arr[2, 2, 2] <- NA
+  flag <- array(0L, dim = dim(x$arr))
+  flag[1, 1, ] <- 1L
+  flag[3, 2, ] <- 2L
+
+  write_fertilizer_netcdf(x$arr, x$lon, x$lat, x$dim_time, tmp, "mai", list(k = "v"), flag)
+
+  nc <- ncdf4::nc_open(tmp)
+  on.exit(ncdf4::nc_close(nc), add = TRUE)
+  expect_equal(names(nc$var), c("fertl_mai", "fill_flag"))
+  expect_equal(ncdf4::ncvar_get(nc, "fertl_mai"), x$arr, ignore_attr = TRUE)
+  expect_equal(as.integer(ncdf4::ncvar_get(nc, "fill_flag")), flag, ignore_attr = TRUE)
+  expect_equal(nc$var[["fill_flag"]]$prec, "short")
+  expect_equal(ncdf4::ncatt_get(nc, "fill_flag", "flag_values")$value, fill_flag_values())
+  expect_equal(ncdf4::ncatt_get(nc, "fill_flag", "flag_meanings")$value, fill_flag_meanings())
+})
+
+test_that("without a flag the file keeps the single-variable layout", {
+  # ISIMIP3b never passes a flag; its files must stay exactly as they were.
+  tmp <- withr::local_tempfile(fileext = ".nc")
+  x <- make_writer_inputs()
+
+  write_fertilizer_netcdf(x$arr, x$lon, x$lat, x$dim_time, tmp, "mai", list(k = "v"))
+
+  nc <- ncdf4::nc_open(tmp)
+  on.exit(ncdf4::nc_close(nc), add = TRUE)
+  expect_equal(names(nc$var), "fertl_mai")
+})
+
+test_that("a flag that does not match the rates is refused", {
+  tmp <- withr::local_tempfile(fileext = ".nc")
+  x <- make_writer_inputs()
+
+  expect_error(write_fertilizer_netcdf(x$arr, x$lon, x$lat, x$dim_time, tmp, "mai",
+                                       list(k = "v"), array(0L, dim(x$arr)[1:2])),
+               "same dimensions")
 })

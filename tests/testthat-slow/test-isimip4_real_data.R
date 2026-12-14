@@ -4,8 +4,10 @@
 # template file is missing. It runs main_isimip4() for maize on all four runs and checks that the outputs
 # agree with each other (4a and 4b histsoc match; fixed-soc files are slices
 # of histsoc; splitting 4b into histsoc and a future changes nothing), that the
-# diagnostics PDFs exist, and that lambda doesn't jump by more than 50 kg N/ha
-# between 2021 and 2022.
+# diagnostics PDFs exist, that lambda doesn't jump by more than 50 kg N/ha
+# between 2021 and 2022, and that the national fill leaves no NA on land: every
+# delivered file carries a fill_flag beside its rates, and cells whose series
+# stops before 2100 hold that year's national mean instead of going NA.
 
 test_that("maize gap-filled base map matches its product file and has the ISIMIP grid", {
   # The settings' input paths default to ./data/..., relative to the repo root.
@@ -35,8 +37,14 @@ test_that("maize gap-filled base map matches its product file and has the ISIMIP
 })
 
 # The 50 kg N/ha limit was agreed in GitHub issues #7 and #8: larger jumps
-# would call for a phase-in, so don't raise it to make the test pass.
-expect_no_large_boundary_jumps <- function(hist_2021, fut_2022, lon, lat, label, limit = 50) {
+# would call for a phase-in, so don't raise it to make the test pass. `keep`,
+# when given, restricts the comparison to those cells.
+expect_no_large_boundary_jumps <- function(hist_2021, fut_2022, lon, lat, label, limit = 50,
+                                           keep = NULL) {
+  if (!is.null(keep)) {
+    hist_2021[!keep] <- NA
+    fut_2022[!keep] <- NA
+  }
   d <- abs(fut_2022 - hist_2021)
   bad <- which(is.finite(d) & d > limit, arr.ind = TRUE)
   worst <- head(bad[order(-d[bad]), , drop = FALSE], 5)
@@ -87,6 +95,14 @@ test_that("maize outputs agree across the four ISIMIP4 runs", {
   # The output file written for the template at index k of run r's outputs.
   out_file <- function(r, k) isimip4_output_file(round_dir(r), isimip4_runs[[r]]$outputs[[k]]$template, crop, method)
   read_out <- function(r, k) read_nc_var(out_file(r, k), var_name)
+  read_flag <- function(r, k) as.integer(read_nc_var(out_file(r, k), "fill_flag"))
+  # One time step of a file's fill_flag, without reading the whole array.
+  read_step <- function(r, k, t) {
+    nc <- ncdf4::nc_open(out_file(r, k))
+    on.exit(ncdf4::nc_close(nc), add = TRUE)
+    as.integer(ncdf4::ncvar_get(nc, "fill_flag", start = c(1, 1, t), count = c(-1, -1, 1),
+                                collapse_degen = FALSE))
+  }
   # Output file index in the run's outputs list, found by template directory and years.
   find_out <- function(r, soc, first_year) {
     which(vapply(isimip4_runs[[r]]$outputs, function(o) {
@@ -118,8 +134,12 @@ test_that("maize outputs agree across the four ISIMIP4 runs", {
     expect_cells_close(got, rep_slice(f[[4]], dim(got)[3]), 1e-6, paste(f[[1]], f[[2]], f[[3]]))
   }
 
-  # 3. Splitting 4b into histsoc and a future changes nothing.
+  # 3. Splitting 4b into histsoc and a future changes nothing. The written files
+  # carry the national fill, so the whole-record scaling is filled the same way
+  # before comparing: a year's mean depends only on that year's cells, so filling
+  # a slice reproduces what the run that wrote those years filled.
   base <- load_gapfilled_base_rate(gf_file)
+  country <- load_country_mask(isimip4_country_mask_file, base$lon, base$lat)
   anchor <- read_timeseries_files(
     file.path(isimip4_ts_roots[[isimip4_anchor$root]], isimip4_anchor$file),
     list(isimip4_anchor$years), funcgroup)
@@ -134,10 +154,13 @@ test_that("maize outputs agree across the four ISIMIP4 runs", {
   whole <- scale_with_timeseries(base$data, abind::abind(hist_in$data, fut_in$data, along = 3),
                                  isimip4_base_year, 1850, 2100, method = method,
                                  base_timeseries = base_ts, anchor_timeseries = anchor$data)
+  fill_slice <- function(slice) fill_missing_national(slice, base$data, country, base$weight)$data
   written_fut <- read_out("4b-ssp1vlsoc-noadapt", 1)
-  expect_cells_close(b_hist, whole[, , 1:172, drop = FALSE], 1e-5, "split vs whole, histsoc")
-  expect_cells_close(written_fut, whole[, , 173:251, drop = FALSE], 1e-5, "split vs whole, ssp1vl")
-  rm(hist_in, fut_in, whole, written_fut, anchor); gc()
+  expect_cells_close(b_hist, fill_slice(whole[, , 1:172, drop = FALSE]), 1e-5,
+                     "split vs whole, histsoc")
+  expect_cells_close(written_fut, fill_slice(whole[, , 173:251, drop = FALSE]), 1e-5,
+                     "split vs whole, ssp1vl")
+  rm(hist_in, fut_in, whole, written_fut, anchor, country); gc()
 
   # 4. Every diagnostics PDF exists and is non-empty. The method directory and
   # name tag exist only when several scaling methods are configured (see
@@ -156,6 +179,44 @@ test_that("maize outputs agree across the four ISIMIP4 runs", {
   # 5. No large jumps at the 2021/2022 boundary.
   for (r in c("4b-ssp1vlsoc-noadapt", "4b-ssp3hsoc-noadapt")) {
     fut_2022 <- read_out(r, 1)[, , 1]
-    expect_no_large_boundary_jumps(b_hist[, , 172], fut_2022, base$lon, base$lat, r)
+    hist_2021 <- b_hist[, , 172]
+    # Filled cells hold the mean of the run they sit in, so a step across the
+    # split there is a property of the fill and not of the anchor the 50 kg
+    # limit protects: compare the cells that keep their own series' rate.
+    keep <- read_step("4b-histsoc", 1, 172) == 0L & read_step(r, 1, 1) == 0L
+    expect_no_large_boundary_jumps(hist_2021, fut_2022, base$lon, base$lat, r, keep = keep)
+    step <- abs(fut_2022 - hist_2021)
+    cat(sprintf("%s: 2021 -> 2022 step on filled cells, max %.1f kg N/ha (%d cells filled in 2022)\n",
+                r, suppressWarnings(max(step[!keep], na.rm = TRUE)), sum(!keep)))
   }
+
+  # 6. The delivered files hold a rate on every land cell-year and say where it
+  # came from: ISIMIP's crop series leave NA on much of the land the base map
+  # covers, and fill_missing_national() replaces it with that year's national
+  # (or, where a country has no scaled cell, global) mean.
+  for (r in run_names) {
+    k <- which(vapply(isimip4_runs[[r]]$outputs, function(o) is.na(o$fixed_year),
+                      logical(1)))[1]
+    v <- read_out(r, k)
+    flag <- read_flag(r, k)
+    land <- array(!is.na(base$data), dim = dim(v))
+    expect_equal(sum(is.na(v) & land), 0, label = paste(r, ": NA left on land"))
+    expect_true(all(sort(unique(as.vector(flag))) %in% fill_flag_values()),
+                label = paste(r, ": fill_flag codes"))
+    expect_true(any(flag == 1L), label = paste(r, ": national mean used somewhere"))
+    rm(v, flag, land); gc()
+  }
+
+  # 7. Where the ssp1vl series stops - LUH3 leaves maize in that projection -
+  # the delivered field continues from the national mean instead of going NA.
+  series <- read_timeseries_files(
+    file.path(isimip4_ts_roots[["4b"]],
+              isimip4_runs[["4b-ssp1vlsoc-noadapt"]]$inputs[[1]]$file),
+    list(2022:2100), funcgroup)
+  last_year <- dim(series$data)[3]
+  stopped <- is.na(series$data[, , last_year]) & !is.na(base$data)
+  out_last <- read_out("4b-ssp1vlsoc-noadapt", 1)[, , last_year]
+  expect_gt(sum(stopped), 0)
+  expect_equal(sum(is.na(out_last[stopped])), 0)
+  rm(series, out_last, stopped); gc()
 })

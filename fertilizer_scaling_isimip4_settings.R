@@ -21,6 +21,13 @@ isimip4_output_base_path <- Sys.getenv("FERT4_OUTPUT_BASE_PATH", "./data/outputs
 
 isimip4_gapfilled_file_pattern <- "NPKGRIDS_0p5deg_gapfilled_%s.nc"
 
+# Modal 0.5 degree country codes (an rds written by the gap-fill stage next to
+# the products it builds, with lon/lat in its attributes). fill_missing_national()
+# needs them to average the scaled output per country. FERT4_COUNTRY_MASK points
+# at a copy elsewhere.
+isimip4_country_mask_file <- Sys.getenv(
+  "FERT4_COUNTRY_MASK", file.path(isimip4_gapfilled_path, "country_mask_0p5deg.rds"))
+
 
 # GGCMI crop -> ISIMIP4 time-series variable ("<cft>_fertl")
 isimip4_crop_to_funcgroup <- lapply(ggcmi_crop_to_cft, function(cft) paste0(cft, "_fertl"))

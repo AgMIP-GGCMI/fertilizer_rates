@@ -119,7 +119,8 @@ data/
 │   │   └── <ssp>soc-adapt/                                   # e.g. ssp126soc-adapt/
 │   │       └── n-fertilizer-5crops_<iam>_<gcm>_<ssp>_annual_2015_2100.nc
 │   ├── npkgrids_gapfilled/
-│   │   └── NPKGRIDS_0p5deg_gapfilled_<input>.nc              # e.g. NPKGRIDS_0p5deg_gapfilled_maize.nc
+│   │   ├── NPKGRIDS_0p5deg_gapfilled_<input>.nc              # e.g. NPKGRIDS_0p5deg_gapfilled_maize.nc
+│   │   └── country_mask_0p5deg.rds                            # modal country codes per 0.5° cell (FERT4_COUNTRY_MASK)
 │   ├── isimip4a_files/
 │   │   ├── histsoc/
 │   │   │   ├── n-fertilizer-5crops_histsoc_30arcmin_annual_1850_1900.nc
@@ -147,6 +148,7 @@ data/
 - `<input>` is the crop's file base name from `ggcmi_crop_to_inputcrop` in `fertilizer_scaling_common_settings.R` (ISIMIP3b's settings file calls it `crop_to_inputfile`). Several crops share one (`swh` and `wwh` both read `wheat…`; `ri1` and `ri2` both read `rice…`).
 - ISIMIP3b future-scenario runs also read the histsoc time-series file, because its year-2000 slice is the scaling baseline.
 - Every ISIMIP4 run, the 4a run included, reads the ISIMIP4b histsoc file, because its 2020 slice and its 1850–2021 series give the scaling parameters. Each ISIMIP4 run also reads the template of each of its outputs (the `1901soc`, `2021soc`, and `1850soc` files only for their time axes); the [runs table](README.md#running-one-isimip4-job) says which run writes which files.
+- `main_isimip4()` additionally reads `country_mask_0p5deg.rds`, the modal 0.5° country grid the gap-fill stage caches beside the products it writes (in `GAP_DIR`, so the default finds it next to the base maps), because `fill_missing_national()` averages the scaled field per country to fill the cell-years ISIMIP's unfilled crop series leave empty. Copy it across with the base-map files, or point `FERT4_COUNTRY_MASK` at it.
 - Each script builds the same relative paths under whatever directories its variables point at, so copying files across with their subdirectories keeps the layout correct. You only need the files for the crops and scenarios or runs you plan to run.
 
 ### Missing inputs
@@ -177,7 +179,7 @@ The ISIMIP3b PNG regression tests run `main_isimip3b()` on real inputs, found th
 - `data/inputs/isimip_files/histsoc/n-fertilizer-5crops_histsoc_annual_1850_2014.nc`
 - `data/inputs/isimip_files/ssp126soc-adapt/n-fertilizer-5crops_image_gfdl-esm4_ssp126_annual_2015_2100.nc`
 
-`tests/testthat-slow/test-isimip4_real_data.R` and `tests/testthat-slow/test-isimip4_png_regression.R` read the gap-filled product files (default `./data/inputs/npkgrids_gapfilled`, overridable with `FERT4_GAPFILLED_PATH`). The real-data end-to-end test reads the ISIMIP4a and ISIMIP4b time-series files of all four runs, and the PNG regression tests those of their two 4b runs (default `./data/inputs/isimip4a_files` and `./data/inputs/isimip4b_files`, overridable with `FERT4_ISIMIP4A_PATH` and `FERT4_ISIMIP4B_PATH`). [Input data and paths](#input-data-and-paths) shows where each file sits. The real-data test file takes a minute or two on its own:
+`tests/testthat-slow/test-isimip4_real_data.R` and `tests/testthat-slow/test-isimip4_png_regression.R` read the gap-filled product files and the `country_mask_0p5deg.rds` country grid beside them (default `./data/inputs/npkgrids_gapfilled`, overridable with `FERT4_GAPFILLED_PATH` and `FERT4_COUNTRY_MASK`). The real-data end-to-end test reads the ISIMIP4a and ISIMIP4b time-series files of all four runs, and the PNG regression tests those of their two 4b runs (default `./data/inputs/isimip4a_files` and `./data/inputs/isimip4b_files`, overridable with `FERT4_ISIMIP4A_PATH` and `FERT4_ISIMIP4B_PATH`). [Input data and paths](#input-data-and-paths) shows where each file sits. The real-data test file takes a minute or two on its own:
 
 ```bash
 Rscript -e 'testthat::test_dir("tests/testthat-slow", filter = "isimip4_real_data")'
@@ -187,7 +189,7 @@ Run the test and coverage scripts from the repo root (`Rscript tests/testthat.R`
 
 If the ISIMIP3b inputs can't be found, the suite does not say so directly. Look in the test output for the `Input file does not exist:` or `Time series file does not exist:` lines that `main_isimip3b()` prints (see [Missing inputs](#missing-inputs)). In that case the `mai histsoc` test is reported as **skipped ("empty test")**, because `main_isimip3b()` returns early and produces no PNGs to compare, and the `mai ssp126` test fails, either on a missing output file or with that same `does not exist` message as an error.
 
-Missing ISIMIP4 inputs are different: in `test-isimip4_real_data.R`, the base-map test is reported as skipped with the reason "NPKGRIDS/CROPGRIDS not available" when the NPKGRIDS or CROPGRIDS files are missing, and the end-to-end test is skipped with "ISIMIP4 inputs not available" when those or any ISIMIP4a/4b time-series or template file are missing. The two tests in `test-isimip4_png_regression.R` are skipped with the same message when the NPKGRIDS, CROPGRIDS, or the run's time-series or template files are missing.
+Missing ISIMIP4 inputs are different: in `test-isimip4_real_data.R`, the base-map test is reported as skipped with the reason "NPKGRIDS/CROPGRIDS not available" when the NPKGRIDS or CROPGRIDS files are missing, and the end-to-end test is skipped with "ISIMIP4 inputs not available" when the country mask or any ISIMIP4a/4b time-series or template file is missing. The two tests in `test-isimip4_png_regression.R` are skipped with the same message when the NPKGRIDS files, the country mask, CROPGRIDS, or the run's time-series or template files are missing.
 
 Even with all the inputs present, the slow suite reports 4 expected "empty test" skips (from the relative-method base-year and relative-changes checks) and 2 warnings ("Could not find suitable cell for relative change test"), 2 skips and 1 warning each from the ISIMIP3b `mai ssp126` test and the ISIMIP4 `mai 4b-ssp1vlsoc-noadapt` test (WARN 2 / SKIP 4 in the suite's summary line), which have nothing to check because a future scenario's output has no base year. Those skips are not a sign of missing inputs; missing ISIMIP3b inputs also make the `mai ssp126` test fail and print `does not exist` lines.
 

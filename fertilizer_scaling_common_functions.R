@@ -885,6 +885,21 @@ plot_diagnostics <- function(base_rate, scaled_data, timeseries, lon, lat,
 
 
 # ============================================================================
+# FUNCTION: fill_flag_values / fill_flag_meanings
+# ============================================================================
+# The fill_flag codes write_fertilizer_netcdf() documents and
+# fill_missing_national() writes: 0 = not filled (the cell's own scaled value,
+# or nothing where the base map has no rate), 1 = filled with the national mean
+# of that year, 2 = filled with the global mean because the country had no
+# scaled cell that year. Kept as functions so writer, fill and tests agree on
+# one list; flag_meanings is CF-style (names only, same order as flag_values).
+# ============================================================================
+fill_flag_values <- function() c(0L, 1L, 2L)
+
+fill_flag_meanings <- function() "own_or_unfilled national_mean global_mean"
+
+
+# ============================================================================
 # FUNCTION: write_fertilizer_netcdf
 # ============================================================================
 # Write a fertilizer array to a NetCDF file. Creates dirname(out_file) if
@@ -900,10 +915,15 @@ plot_diagnostics <- function(base_rate, scaled_data, timeseries, lon, lat,
 #   out_file: Output path
 #   crop: Crop name; the variable is named fertl_<crop>
 #   global_atts: Named list of global attributes
+#   flag: NULL, or a [same dims as data] integer array of fill provenance.
+#     When given, it is written as a second variable fill_flag (see
+#     fill_flag_values()); ISIMIP4 passes it, ISIMIP3b leaves it NULL, so
+#     ISIMIP3b files keep the single-variable layout they always had.
 #
 # Returns: out_file, invisibly.
 # ============================================================================
-write_fertilizer_netcdf <- function(data, lon, lat, time_dim, out_file, crop, global_atts) {
+write_fertilizer_netcdf <- function(data, lon, lat, time_dim, out_file, crop, global_atts,
+                                    flag = NULL) {
   dir.create(dirname(out_file), recursive = TRUE, showWarnings = FALSE)
 
   dim_lon <- ncdim_def("lon", "degrees_east", lon)
@@ -924,13 +944,41 @@ write_fertilizer_netcdf <- function(data, lon, lat, time_dim, out_file, crop, gl
                   chunksizes = chunk_sizes,
                   verbose = FALSE)
 
-  nc_out <- nc_create(out_file, list(ncv), verbose = FALSE)
+  vars <- list(ncv)
+  if (!is.null(flag)) {
+    if (!identical(dim(flag), dim(data))) {
+      stop("write_fertilizer_netcdf: flag must have the same dimensions as data")
+    }
+    ncf <- ncvar_def(name = "fill_flag",
+                     dim = list(dim_lon, dim_lat, time_dim),
+                     # Short, not byte: ncdf4's "byte" is signed (so 255 is not a
+                     # representable _FillValue), and ncvar_put() trips over its own
+                     # NA handling when handed a raw vector for a byte variable.
+                     missval = -1,
+                     prec = "short",
+                     units = "1",
+                     longname = "Origin of each fertl value (see flag_values)",
+                     compression = 6,
+                     chunksizes = chunk_sizes,
+                     verbose = FALSE)
+    vars <- c(vars, list(ncf))
+  }
+
+  nc_out <- nc_create(out_file, vars, verbose = FALSE)
   on.exit(nc_close(nc_out), add = TRUE)
 
   # ncvar_put() overwrites the NA cells of the array it is given with the fill
   # value, in place in R's memory. `data + 0` forces a real copy (a plain
   # assignment would share memory), so the caller's array keeps its NAs.
   ncvar_put(nc_out, varid = ncv, data + 0, start = c(1, 1, 1), count = c(-1, -1, -1))
+  if (!is.null(flag)) {
+    # as.integer() flattens in column-major order, which is the order ncvar_put
+    # writes; every cell-year is flagged, so the fill value never appears.
+    ncvar_put(nc_out, varid = ncf, as.integer(flag), start = c(1, 1, 1),
+              count = c(-1, -1, -1))
+    ncatt_put(nc_out, "fill_flag", "flag_values", fill_flag_values(), prec = "short")
+    ncatt_put(nc_out, "fill_flag", "flag_meanings", fill_flag_meanings())
+  }
 
   for (att_name in names(global_atts)) {
     ncatt_put(nc_out, 0, att_name, global_atts[[att_name]])
